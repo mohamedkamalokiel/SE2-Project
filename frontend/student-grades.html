@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — My Grades</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .transcript-header{background:linear-gradient(135deg,rgba(34,197,94,.08),rgba(6,182,212,.08));border:1px solid rgba(34,197,94,.2);border-radius:14px;padding:1.5rem;margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem}
+    .gpa-val{font-family:'Syne',sans-serif;font-size:2.5rem;font-weight:800;line-height:1}
+    .gpa-label{font-size:.73rem;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:.25rem}
+    .course-section{margin-bottom:1.25rem}
+    .course-header{display:flex;justify-content:space-between;align-items:center;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:.85rem 1rem;cursor:pointer;transition:border-color .18s}
+    .course-header:hover{border-color:var(--accent)}
+    .course-header-left{display:flex;align-items:center;gap:.75rem}
+    .letter-box{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:800;flex-shrink:0}
+    .letter-A{background:rgba(34,197,94,.15);color:#86efac}
+    .letter-B{background:rgba(59,130,246,.15);color:#93c5fd}
+    .letter-C{background:rgba(245,158,11,.15);color:#fcd34d}
+    .letter-D{background:rgba(249,115,22,.15);color:#fdba74}
+    .letter-F{background:rgba(239,68,68,.15);color:#fca5a5}
+    .course-assessments{border:1px solid var(--border);border-top:none;border-radius:0 0 10px 10px;overflow:hidden}
+    .assess-row{display:flex;align-items:center;justify-content:space-between;padding:.75rem 1rem;border-top:1px solid var(--border);font-size:.875rem}
+    .assess-row:hover{background:rgba(255,255,255,.015)}
+    .score-bar{height:4px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:.35rem;width:120px}
+    .score-fill{height:100%;background:linear-gradient(90deg,var(--accent),#06b6d4);border-radius:99px}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('STUDENT');
+
+document.getElementById('app').innerHTML = buildSidebar('student-grades') + `
+<main class="main">
+  <div class="page-header">
+    <h1>My Grades</h1>
+    <p>View your academic performance and transcript</p>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem;display:flex;align-items:flex-end;gap:.75rem;flex-wrap:wrap">
+    <div style="flex:1;min-width:160px">
+      <label>Your Student DB ID</label>
+      <input type="number" id="myId" placeholder="e.g. 1" style="margin:0"/>
+    </div>
+    <button class="btn btn-primary" onclick="loadTranscript()">Load Transcript</button>
+  </div>
+
+  <div id="transcriptPanel">
+    <div class="empty-state" style="padding:4rem">
+      <div style="font-size:2rem;margin-bottom:.75rem">📄</div>
+      Enter your Student ID above to load your full transcript.
+    </div>
+  </div>
+</main>`;
+
+// Restore saved ID
+const saved = sessionStorage.getItem('myStudentId');
+if (saved) { document.getElementById('myId').value = saved; setTimeout(loadTranscript, 100); }
+
+function letterClass(l) {
+  if (!l) return 'letter-F';
+  const c = l[0].toUpperCase();
+  return {A:'letter-A',B:'letter-B',C:'letter-C',D:'letter-D'}[c] || 'letter-F';
+}
+
+async function loadTranscript() {
+  const id = parseInt(document.getElementById('myId').value);
+  if (!id) return toast('Enter your student ID.', 'error');
+  sessionStorage.setItem('myStudentId', id);
+  const panel = document.getElementById('transcriptPanel');
+  panel.innerHTML = '<div style="color:var(--muted);padding:2rem">Loading transcript…</div>';
+
+  try {
+    const t = await apiFetch(`/api/grades/transcript/${id}`);
+    const gpaColor = t.gpa >= 3.5 ? '#86efac' : t.gpa >= 2.5 ? '#93c5fd' : t.gpa >= 1.5 ? '#fcd34d' : '#fca5a5';
+
+    let html = `
+      <div class="transcript-header">
+        <div>
+          <div style="font-family:'Syne',sans-serif;font-size:1.15rem;font-weight:700">${t.studentName}</div>
+          <div style="color:var(--muted);font-size:.85rem;margin-top:.25rem">Student ID: ${t.studentId} · ${t.totalCreditHours} Credit Hours</div>
+        </div>
+        <div style="text-align:center">
+          <div class="gpa-val" style="color:${gpaColor}">${t.gpa.toFixed(2)}</div>
+          <div class="gpa-label">Cumulative GPA</div>
+        </div>
+      </div>`;
+
+    if (!t.courses?.length) {
+      html += '<div class="empty-state">No grades recorded yet.</div>';
+    } else {
+      html += t.courses.map(c => `
+        <div class="course-section">
+          <div class="course-header" onclick="toggleSection(this)">
+            <div class="course-header-left">
+              <div class="letter-box ${letterClass(c.letterGrade)}">${c.letterGrade}</div>
+              <div>
+                <div style="font-family:'Syne',sans-serif;font-weight:600;font-size:.9rem">${c.courseCode}</div>
+                <div style="font-size:.75rem;color:var(--muted)">Avg: ${c.weightedAverage?.toFixed(1)}% · ${c.gradePoints} pts</div>
+              </div>
+            </div>
+            <span style="color:var(--muted);font-size:.75rem">${c.assessments?.length||0} assessments ▾</span>
+          </div>
+          <div class="course-assessments" style="display:none">
+            ${(c.assessments||[]).map(a => `
+              <div class="assess-row">
+                <div>
+                  <div style="font-weight:500">${a.assessmentName}</div>
+                  <div style="font-size:.75rem;color:var(--muted)">${a.assessmentType} · Weight: ${a.weight}%</div>
+                  <div class="score-bar"><div class="score-fill" style="width:${a.percentage||0}%"></div></div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-family:'Syne',sans-serif;font-weight:700">${a.score}/${a.maxScore}</div>
+                  <div style="font-size:.75rem;color:var(--muted)">${a.percentage?.toFixed(1)}%</div>
+                  <span class="badge badge-${letterClass(a.letterGrade).replace('letter-','').toLowerCase()==='a'?'green':letterClass(a.letterGrade).replace('letter-','').toLowerCase()==='b'?'blue':'amber'}">${a.letterGrade}</span>
+                </div>
+              </div>`).join('')}
+          </div>
+        </div>`).join('');
+    }
+
+    panel.innerHTML = html;
+  } catch(e) {
+    panel.innerHTML = `<div class="empty-state" style="color:#f87171">No transcript found. Make sure your ID is correct and you have grades recorded.<br/><small>${e.message}</small></div>`;
+  }
+}
+
+function toggleSection(header) {
+  const body = header.nextElementSibling;
+  body.style.display = body.style.display === 'none' ? '' : 'none';
+}
+</script>
+</body>
+</html>

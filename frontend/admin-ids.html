@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — ID Reference</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .id-pill{display:inline-flex;align-items:center;gap:.3rem;background:rgba(59,130,246,.12);
+      border:1px solid rgba(59,130,246,.25);border-radius:6px;padding:.2rem .6rem;
+      font-size:.78rem;font-weight:700;font-family:'Syne',sans-serif;color:#93c5fd;
+      cursor:pointer;transition:background .15s}
+    .id-pill:hover{background:rgba(59,130,246,.25)}
+    .id-pill.green{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.25);color:#86efac}
+    .tab{padding:.5rem 1.1rem;border-radius:8px;font-size:.875rem;cursor:pointer;
+      border:1px solid var(--border);color:var(--muted);transition:all .18s;background:none;font-family:'DM Sans',sans-serif}
+    .tab.active{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+    .search-row{display:flex;align-items:center;gap:.6rem;background:var(--surface);
+      border:1px solid var(--border);border-radius:10px;padding:.6rem 1rem;margin-bottom:1.25rem;max-width:400px}
+    .search-row input{background:none;border:none;outline:none;color:var(--text);font-size:.9rem;width:100%;margin:0}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('ADMIN');
+
+// Add ID Reference to nav temporarily
+document.getElementById('app').innerHTML = buildSidebar('admin-dashboard') + `
+<main class="main">
+  <div class="page-header">
+    <h1>🔑 ID Reference Sheet</h1>
+    <p>Quick lookup for all DB IDs — click any ID to copy it to clipboard</p>
+  </div>
+
+  <div style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:10px;
+    padding:.9rem 1.25rem;margin-bottom:1.5rem;font-size:.875rem;color:#93c5fd;line-height:1.7">
+    <strong>How to use this page:</strong><br/>
+    When an instructor submits grades or marks attendance, they need the <strong>Course DB ID</strong> and
+    <strong>Student DB ID</strong>. Share this page (or screenshot) with your instructors so they know which IDs to use.
+    Students also need their <strong>Student DB ID</strong> to view their own grades and attendance.
+  </div>
+
+  <div style="display:flex;gap:.5rem;margin-bottom:1.5rem">
+    <button class="tab active" data-tab="students" onclick="switchTab(this)">🎓 Students</button>
+    <button class="tab" data-tab="courses" onclick="switchTab(this)">📚 Courses</button>
+  </div>
+
+  <!-- Students tab -->
+  <div id="tab-students">
+    <div class="search-row">
+      <span style="color:var(--muted)">⌕</span>
+      <input type="text" id="sSearch" placeholder="Filter students…" oninput="filterStudents()"/>
+    </div>
+    <div class="table-card">
+      <table>
+        <thead><tr><th>DB ID</th><th>Student ID</th><th>Name</th><th>Email</th><th>Department</th><th>Status</th></tr></thead>
+        <tbody id="studentBody"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:2rem">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Courses tab -->
+  <div id="tab-courses" style="display:none">
+    <div class="search-row">
+      <span style="color:var(--muted)">⌕</span>
+      <input type="text" id="cSearch" placeholder="Filter courses…" oninput="filterCourses()"/>
+    </div>
+    <div class="table-card">
+      <table>
+        <thead><tr><th>DB ID</th><th>Code</th><th>Title</th><th>Instructor</th><th>Enrollment</th><th>Status</th></tr></thead>
+        <tbody id="courseBody"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:2rem">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>`;
+
+function copy(val) {
+  navigator.clipboard.writeText(String(val)).then(() => toast('Copied: ' + val));
+}
+
+function switchTab(btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-students').style.display = btn.dataset.tab === 'students' ? '' : 'none';
+  document.getElementById('tab-courses').style.display  = btn.dataset.tab === 'courses'  ? '' : 'none';
+}
+
+let allStudents = [], allCourses = [];
+
+function filterStudents() {
+  const q = document.getElementById('sSearch').value.toLowerCase();
+  const filtered = q
+    ? allStudents.filter(s =>
+        s.firstName.toLowerCase().includes(q) ||
+        s.lastName.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        String(s.id).includes(q) ||
+        (s.studentId||'').toLowerCase().includes(q))
+    : allStudents;
+  renderStudents(filtered);
+}
+
+function filterCourses() {
+  const q = document.getElementById('cSearch').value.toLowerCase();
+  const filtered = q
+    ? allCourses.filter(c =>
+        c.title.toLowerCase().includes(q) ||
+        c.courseCode.toLowerCase().includes(q) ||
+        String(c.id).includes(q) ||
+        (c.instructorName||'').toLowerCase().includes(q))
+    : allCourses;
+  renderCourses(filtered);
+}
+
+function renderStudents(list) {
+  const body = document.getElementById('studentBody');
+  if (!list.length) { body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:2rem">No students found.</td></tr>'; return; }
+  const statusColor = { ACTIVE:'green', INACTIVE:'gray', GRADUATED:'blue', SUSPENDED:'red' };
+  body.innerHTML = list.map(s => `
+    <tr>
+      <td><span class="id-pill" onclick="copy(${s.id})" title="Click to copy">#${s.id}</span></td>
+      <td><span class="id-pill green" onclick="copy('${s.studentId||''}')" title="Click to copy">${s.studentId||'—'}</span></td>
+      <td style="font-weight:500">${s.firstName} ${s.lastName}</td>
+      <td style="color:var(--muted);font-size:.82rem">${s.email}</td>
+      <td>${s.department||'—'}</td>
+      <td><span class="badge badge-${statusColor[s.status]||'gray'}">${s.status}</span></td>
+    </tr>`).join('');
+}
+
+function renderCourses(list) {
+  const body = document.getElementById('courseBody');
+  if (!list.length) { body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:2rem">No courses found.</td></tr>'; return; }
+  const statusColor = { ACTIVE:'green', INACTIVE:'gray', COMPLETED:'blue', CANCELLED:'red' };
+  body.innerHTML = list.map(c => `
+    <tr>
+      <td><span class="id-pill" onclick="copy(${c.id})" title="Click to copy">#${c.id}</span></td>
+      <td><span class="id-pill green" onclick="copy('${c.courseCode}')" title="Click to copy">${c.courseCode}</span></td>
+      <td style="font-weight:500">${c.title}</td>
+      <td style="color:var(--muted);font-size:.82rem">${c.instructorName||'—'}</td>
+      <td style="font-size:.82rem">${c.currentEnrollment}/${c.maxCapacity}</td>
+      <td><span class="badge badge-${statusColor[c.status]||'gray'}">${c.status}</span></td>
+    </tr>`).join('');
+}
+
+async function loadAll() {
+  try {
+    const [sData, cData] = await Promise.all([
+      apiFetch('/api/students?page=0&size=200'),
+      apiFetch('/api/courses?page=0&size=200'),
+    ]);
+    allStudents = sData.content || [];
+    allCourses  = cData.content || [];
+    renderStudents(allStudents);
+    renderCourses(allCourses);
+  } catch(e) {
+    toast(e.message, 'error');
+  }
+}
+
+loadAll();
+</script>
+</body>
+</html>

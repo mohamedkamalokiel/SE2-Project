@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Instructor Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('INSTRUCTOR');
+const user = getUser();
+
+document.getElementById('app').innerHTML = buildSidebar('instructor-dashboard') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Welcome, ${user?.username} 🏫</h1>
+    <p>Your teaching overview for this semester</p>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card"><div class="stat-icon">📚</div><div class="stat-val" id="courseCount">—</div><div class="stat-label">My Courses</div></div>
+    <div class="stat-card"><div class="stat-icon">🎓</div><div class="stat-val" id="studentCount">—</div><div class="stat-label">Total Students</div></div>
+    <div class="stat-card"><div class="stat-icon">★</div><div class="stat-val" id="gradeCount">—</div><div class="stat-label">Grades Submitted</div></div>
+    <div class="stat-card"><div class="stat-icon">✓</div><div class="stat-val">—</div><div class="stat-label">Sessions Marked</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
+    <div class="card">
+      <div class="card-title">⚡ Quick Actions</div>
+      <div style="display:flex;flex-direction:column;gap:.6rem">
+        <a href="instructor-courses.html" class="btn btn-ghost" style="justify-content:flex-start">📚 View My Courses &amp; Students</a>
+        <a href="instructor-grades.html" class="btn btn-ghost" style="justify-content:flex-start">★ Submit Grades</a>
+        <a href="instructor-attendance.html" class="btn btn-ghost" style="justify-content:flex-start">✓ Mark Attendance</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📚 My Assigned Courses</div>
+      <div id="myCourses" style="color:var(--muted);font-size:.875rem">Loading…</div>
+    </div>
+  </div>
+</main>`;
+
+async function loadDashboard() {
+  try {
+    const data = await apiFetch('/api/courses?page=0&size=200');
+    const allCourses = data.content || [];
+    // Filter to courses assigned to this instructor
+    const username = user.username.toLowerCase();
+    const mine = allCourses.filter(c => {
+      const id   = (c.instructorId   || '').toLowerCase().trim();
+      const name = (c.instructorName || '').toLowerCase().trim();
+      return id === username || name === username ||
+             name.includes(username) || id.includes(username);
+    });
+
+    document.getElementById('courseCount').textContent  = mine.length;
+    document.getElementById('studentCount').textContent = mine.reduce((a,c) => a + (c.currentEnrollment||0), 0);
+
+    const el = document.getElementById('myCourses');
+    if (!mine.length) {
+      el.innerHTML = '<div style="color:var(--muted)">No courses assigned yet. Ask your admin to assign you to a course.</div>';
+    } else {
+      el.innerHTML = mine.map(c => `
+        <div style="padding:.6rem 0;border-bottom:1px solid var(--border)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-weight:500;font-size:.875rem">${c.title}</div>
+              <div style="font-size:.75rem;color:var(--muted)">${c.courseCode} · ${c.currentEnrollment} students</div>
+            </div>
+            <span class="badge badge-${c.status==='ACTIVE'?'green':'gray'}">${c.status}</span>
+          </div>
+        </div>`).join('');
+    }
+  } catch(e) {
+    document.getElementById('myCourses').innerHTML = `<div style="color:#f87171">${e.message}</div>`;
+  }
+}
+loadDashboard();
+</script>
+</body>
+</html>

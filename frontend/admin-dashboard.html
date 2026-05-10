@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Admin Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('ADMIN');
+document.getElementById('app').innerHTML = buildSidebar('admin-dashboard') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Admin Dashboard</h1>
+    <p>Full system overview and management</p>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card"><div class="stat-icon">🎓</div><div class="stat-val" id="sCount">—</div><div class="stat-label">Students</div></div>
+    <div class="stat-card"><div class="stat-icon">📚</div><div class="stat-val" id="cCount">—</div><div class="stat-label">Active Courses</div></div>
+    <div class="stat-card"><div class="stat-icon">📋</div><div class="stat-val" id="enrollCount">—</div><div class="stat-label">Total Enrollments</div></div>
+    <div class="stat-card"><div class="stat-icon">⚙️</div><div class="stat-val">3</div><div class="stat-label">User Roles</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem">
+    <div class="card">
+      <div class="card-title">⚡ Quick Actions</div>
+      <div style="display:flex;flex-direction:column;gap:.6rem">
+        <a href="admin-students.html"    class="btn btn-ghost" style="justify-content:flex-start">🎓 Manage Students</a>
+        <a href="admin-instructors.html" class="btn btn-ghost" style="justify-content:flex-start">👤 Manage Instructors</a>
+        <a href="admin-courses.html"     class="btn btn-ghost" style="justify-content:flex-start">📚 Manage Courses</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📚 Course Overview</div>
+      <div id="coursesPreview" style="color:var(--muted);font-size:.875rem">Loading…</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🎓 Recently Added Students</div>
+    <div id="recentStudents" style="color:var(--muted);font-size:.875rem">Loading…</div>
+  </div>
+</main>`;
+
+async function loadStats() {
+  try {
+    const [students, courses] = await Promise.allSettled([
+      apiFetch('/api/students?page=0&size=5'),
+      apiFetch('/api/courses?page=0&size=5'),
+    ]);
+
+    // Students count & list — only STUDENT role accounts
+    if (students.value) {
+      document.getElementById('sCount').textContent = students.value.totalElements ?? '—';
+      const list = students.value.content || [];
+      document.getElementById('recentStudents').innerHTML = list.length
+        ? `<table style="width:100%">
+            <thead><tr><th>Name</th><th>Department</th><th>Year</th><th>Status</th></tr></thead>
+            <tbody>${list.map(s=>`<tr>
+              <td><strong>${s.firstName} ${s.lastName}</strong><div style="font-size:.73rem;color:var(--muted)">${s.email}</div></td>
+              <td>${s.department||'—'}</td>
+              <td>${s.enrollmentYear||'—'}</td>
+              <td><span class="badge badge-${s.status==='ACTIVE'?'green':'gray'}">${s.status}</span></td>
+            </tr>`).join('')}</tbody>
+           </table>`
+        : '<div>No students added yet.</div>';
+    }
+
+    // Courses
+    if (courses.value) {
+      document.getElementById('cCount').textContent = courses.value.totalElements ?? '—';
+      const courseList = courses.value.content || [];
+      let totalEnrollments = 0;
+      courseList.forEach(c => totalEnrollments += (c.currentEnrollment||0));
+      document.getElementById('enrollCount').textContent = totalEnrollments;
+
+      document.getElementById('coursesPreview').innerHTML = courseList.length
+        ? courseList.map(c=>`
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--border)">
+              <div>
+                <div style="font-weight:500;font-size:.875rem">${c.title}</div>
+                <div style="font-size:.73rem;color:var(--muted)">${c.courseCode} · ${c.instructorName||'No instructor assigned'}</div>
+              </div>
+              <span style="font-size:.78rem;color:var(--muted)">${c.currentEnrollment}/${c.maxCapacity}</span>
+            </div>`).join('')
+        : '<div>No courses yet.</div>';
+    }
+  } catch(e) { console.warn(e); }
+}
+
+loadStats();
+</script>
+</body>
+</html>

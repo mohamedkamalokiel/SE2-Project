@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Instructors</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('ADMIN');
+document.getElementById('app').innerHTML = buildSidebar('admin-instructors') + `
+<main class="main">
+  <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem">
+    <div><h1>Instructors</h1><p>Register new instructor accounts</p></div>
+    <button class="btn btn-primary" onclick="openModal()">+ Add Instructor</button>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem">
+    <div style="color:var(--muted);font-size:.875rem;line-height:1.6">
+      <strong style="color:var(--text)">How instructors are added:</strong><br/>
+      Creating an instructor here registers a new user account with the <code style="background:var(--surface2);padding:.1rem .4rem;border-radius:4px;color:var(--accent)">INSTRUCTOR</code> role.
+      They can then log in and see their assigned courses, submit grades, and mark attendance.
+      Assign them to courses on the <a href="admin-courses.html" style="color:var(--accent)">Courses</a> page.
+    </div>
+  </div>
+
+  <div class="table-card">
+    <table><thead><tr><th>Name / Username</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
+    <tbody id="tbody">
+      <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:3rem">
+        Instructor list will appear here once you add them below.
+      </td></tr>
+    </tbody></table>
+  </div>
+</main>
+
+<!-- Add Instructor Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Add New Instructor</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <p style="color:var(--muted);font-size:.85rem;margin-bottom:1.25rem">
+      This will create a login account for the instructor. They can log in and access their dashboard immediately.
+    </p>
+    <div class="form-group"><label>Username *</label><input id="iUsername" placeholder="dr.smith" style="margin:0"/></div>
+    <div class="form-group" style="margin-top:.9rem"><label>Email *</label><input type="email" id="iEmail" placeholder="smith@university.edu" style="margin:0"/></div>
+    <div class="form-group" style="margin-top:.9rem"><label>Password *</label><input type="password" id="iPassword" placeholder="Create a password (min 8 characters)" style="margin:0"/></div>
+    <div class="form-group" style="margin-top:.9rem"><label>Full Name (for courses)</label><input id="iFullName" placeholder="Dr. John Smith" style="margin:0"/></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveInstructor()">Create Instructor Account</button>
+    </div>
+  </div>
+</div>`;
+
+function openModal()  { document.getElementById('modal').classList.add('open'); }
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+
+// Store created instructors locally (since we don't have a dedicated instructor list endpoint)
+const created = JSON.parse(sessionStorage.getItem('instructors')||'[]');
+
+function renderTable() {
+  const tbody = document.getElementById('tbody');
+  if (!created.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:3rem">No instructors added yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = created.map(i=>`<tr>
+    <td><div style="display:flex;align-items:center;gap:.75rem">
+      <div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#a78bfa,#7c3aed);display:grid;place-items:center;font-weight:700;color:#fff;font-size:.875rem">${i.username[0].toUpperCase()}</div>
+      <div><div style="font-weight:500">${i.fullName||i.username}</div><div style="font-size:.75rem;color:var(--muted)">@${i.username}</div></div>
+    </div></td>
+    <td>${i.email}</td>
+    <td><span class="badge badge-purple">INSTRUCTOR</span></td>
+    <td><span class="badge badge-green">Active</span></td>
+  </tr>`).join('');
+}
+
+async function saveInstructor() {
+  const username  = document.getElementById('iUsername').value.trim();
+  const email     = document.getElementById('iEmail').value.trim();
+  const password  = document.getElementById('iPassword').value;
+  const fullName  = document.getElementById('iFullName').value.trim();
+  if (!username||!email||!password) return toast('Fill all required fields.','error');
+  if (password.length<8) return toast('Password must be at least 8 characters.','error');
+
+  const btn = document.getElementById('saveBtn');
+  btn.disabled=true; btn.textContent='Creating…';
+  try {
+    await apiFetch('/api/auth/register',{
+      method:'POST',
+      body:JSON.stringify({username,email,password,role:'INSTRUCTOR'})
+    });
+    created.push({username,email,fullName});
+    sessionStorage.setItem('instructors',JSON.stringify(created));
+    toast(`Instructor @${username} created!`);
+    closeModal();
+    renderTable();
+    ['iUsername','iEmail','iPassword','iFullName'].forEach(id=>document.getElementById(id).value='');
+  } catch(e) { toast(e.message,'error'); }
+  finally { btn.disabled=false; btn.textContent='Create Instructor Account'; }
+}
+
+renderTable();
+</script>
+</body>
+</html>

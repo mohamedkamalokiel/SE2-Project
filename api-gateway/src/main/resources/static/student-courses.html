@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — My Courses</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .tabs{display:flex;gap:.5rem;margin-bottom:1.5rem}
+    .tab{padding:.5rem 1.1rem;border-radius:8px;font-size:.85rem;cursor:pointer;border:1px solid var(--border);color:var(--muted);transition:all .18s;background:none;font-family:'DM Sans',sans-serif}
+    .tab.active{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+    .course-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.25rem}
+    .course-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.25rem;display:flex;flex-direction:column;gap:.75rem;transition:transform .2s,border-color .2s}
+    .course-card:hover{transform:translateY(-2px);border-color:#2d3f5c}
+    .course-code{font-size:.73rem;font-weight:700;font-family:'Syne',sans-serif;color:var(--accent);background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);padding:.22rem .55rem;border-radius:5px;display:inline-block}
+    .course-title{font-family:'Syne',sans-serif;font-size:.95rem;font-weight:700}
+    .course-dept{font-size:.78rem;color:var(--muted)}
+    .meta-row{display:flex;flex-wrap:wrap;gap:.4rem}
+    .meta-chip{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:.2rem .55rem;font-size:.72rem;color:var(--muted)}
+    .cap-bar{height:4px;background:var(--border);border-radius:99px;overflow:hidden}
+    .cap-fill{height:100%;background:linear-gradient(90deg,var(--accent),#06b6d4);border-radius:99px;transition:width .6s}
+    .cap-fill.full{background:#ef4444}
+    .enrolled-row{display:flex;align-items:center;justify-content:space-between;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:.85rem 1rem;margin-bottom:.6rem}
+      .id-badge{display:inline-flex;align-items:center;gap:.25rem;background:rgba(34,197,94,.1);
+      border:1px solid rgba(34,197,94,.2);border-radius:5px;padding:.15rem .5rem;
+      font-size:.7rem;font-weight:700;color:#86efac;cursor:pointer;user-select:all;margin-bottom:.3rem}
+    .id-badge:hover{background:rgba(34,197,94,.2)}
+    .id-badge .lbl{font-size:.62rem;color:var(--muted);font-weight:400}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('STUDENT');
+const user = getUser();
+
+document.getElementById('app').innerHTML = buildSidebar('student-courses') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Courses</h1>
+    <p>Browse available courses and manage your enrollment</p>
+  </div>
+
+  <!-- Student ID banner -->
+  <div class="card" style="margin-bottom:1.5rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+    <div style="flex:1;min-width:200px">
+      <div style="font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:.3rem">Your Student DB ID</div>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <input type="number" id="myStudentId" placeholder="Enter your ID to enroll" style="margin:0;max-width:200px"/>
+        <input type="text" id="myStudentName" placeholder="Your full name" style="margin:0;max-width:200px"/>
+        <button class="btn btn-primary btn-sm" onclick="saveStudentInfo()">Save</button>
+      </div>
+    </div>
+    <div id="studentInfoDisplay" style="font-size:.85rem;color:var(--muted)">Set your ID to enable enrollment</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="browse">Browse All Courses</button>
+    <button class="tab" data-tab="enrolled">My Enrollments</button>
+  </div>
+
+  <!-- Browse tab -->
+  <div id="tab-browse">
+    <div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:.6rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.6rem 1rem;flex:1;min-width:200px;max-width:360px">
+        <span style="color:var(--muted)">⌕</span>
+        <input type="text" id="searchInput" placeholder="Search courses…" style="background:none;border:none;outline:none;color:var(--text);font-size:.9rem;width:100%;margin:0"/>
+      </div>
+    </div>
+    <div class="course-grid" id="courseGrid"><div style="color:var(--muted)">Loading…</div></div>
+    <div id="pageBtns" style="display:flex;justify-content:center;gap:.5rem;margin-top:1.5rem"></div>
+  </div>
+
+  <!-- Enrolled tab -->
+  <div id="tab-enrolled" style="display:none">
+    <div id="enrolledList"><div style="color:var(--muted)">Save your Student ID above to see your enrollments.</div></div>
+  </div>
+</main>`;
+
+// ── Init saved student info ──────────────────────────────────────────────────
+const savedId   = sessionStorage.getItem('myStudentId')   || '';
+const savedName = sessionStorage.getItem('myStudentName') || '';
+if (savedId)   document.getElementById('myStudentId').value   = savedId;
+if (savedName) document.getElementById('myStudentName').value = savedName;
+if (savedId)   document.getElementById('studentInfoDisplay').textContent = `Enrolled as: ${savedName} (ID: ${savedId})`;
+
+function saveStudentInfo() {
+  const id   = document.getElementById('myStudentId').value.trim();
+  const name = document.getElementById('myStudentName').value.trim();
+  if (!id || !name) return toast('Enter both your ID and name.', 'error');
+  sessionStorage.setItem('myStudentId',   id);
+  sessionStorage.setItem('myStudentName', name);
+  document.getElementById('studentInfoDisplay').textContent = `Enrolled as: ${name} (ID: ${id})`;
+  toast('Info saved!');
+}
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    const tab = t.dataset.tab;
+    document.getElementById('tab-browse').style.display   = tab === 'browse'   ? '' : 'none';
+    document.getElementById('tab-enrolled').style.display = tab === 'enrolled' ? '' : 'none';
+    if (tab === 'enrolled') loadEnrolled();
+  });
+});
+
+// ── Browse courses ────────────────────────────────────────────────────────────
+let page = 0, searchTimer = null;
+
+async function loadCourses(p = 0) {
+  page = p;
+  const q = document.getElementById('searchInput').value.trim();
+  const grid = document.getElementById('courseGrid');
+  grid.innerHTML = '<div style="color:var(--muted)">Loading…</div>';
+  try {
+    const url = q
+      ? `/api/courses/search?query=${encodeURIComponent(q)}&page=${p}&size=9`
+      : `/api/courses?page=${p}&size=9`;
+    const data = await apiFetch(url);
+    const courses = (data.content || []).filter(c => c.status === 'ACTIVE');
+    if (!courses.length) { grid.innerHTML = '<div class="empty-state">No active courses found.</div>'; return; }
+
+    grid.innerHTML = courses.map(c => {
+      const pct  = c.maxCapacity > 0 ? Math.round((c.currentEnrollment / c.maxCapacity) * 100) : 0;
+      const full = pct >= 100;
+      return `
+        <div class="course-card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="course-code">${c.courseCode}</span>
+            <span class="id-badge" title="Course DB ID — use this when enrolling"
+              onclick="navigator.clipboard.writeText(String(${c.id})).then(()=>toast('Copied Course ID: ${c.id}'))">
+              <span class="lbl">ID</span>${c.id}
+            </span>
+          </div>
+          <div class="course-title">${c.title}</div>
+          <div class="course-dept">${c.department}</div>
+          <div class="meta-row">
+            <span class="meta-chip">📚 ${c.creditHours} credits</span>
+            <span class="meta-chip">🗓 ${c.semester}</span>
+            ${c.instructorName ? `<span class="meta-chip">👤 ${c.instructorName}</span>` : ''}
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:.73rem;color:var(--muted);margin-bottom:.3rem">
+              <span>Seats</span><span>${c.currentEnrollment}/${c.maxCapacity}${full?' (Full)':''}</span>
+            </div>
+            <div class="cap-bar"><div class="cap-fill ${full?'full':''}" style="width:${pct}%"></div></div>
+          </div>
+          <button class="btn btn-primary btn-sm" style="width:100%" onclick="enroll(${c.id},'${c.title.replace(/'/g,"\\'")}')">
+            ${full ? '⏳ Join Waitlist' : '+ Enroll'}
+          </button>
+        </div>`;
+    }).join('');
+
+    renderPages(data.totalPages || 1, p);
+  } catch(e) { grid.innerHTML = `<div style="color:#f87171">Error: ${e.message}</div>`; }
+}
+
+function renderPages(total, cur) {
+  const el = document.getElementById('pageBtns');
+  if (total <= 1) { el.innerHTML = ''; return; }
+  let h = `<button class="btn btn-ghost btn-sm" ${cur===0?'disabled':''} onclick="loadCourses(${cur-1})">‹</button>`;
+  for (let i = 0; i < Math.min(total, 5); i++)
+    h += `<button class="btn btn-sm ${i===cur?'btn-primary':'btn-ghost'}" onclick="loadCourses(${i})">${i+1}</button>`;
+  h += `<button class="btn btn-ghost btn-sm" ${cur>=total-1?'disabled':''} onclick="loadCourses(${cur+1})">›</button>`;
+  el.innerHTML = h;
+}
+
+async function enroll(courseId, title) {
+  const studentId   = parseInt(sessionStorage.getItem('myStudentId'));
+  const studentName = sessionStorage.getItem('myStudentName') || '';
+  if (!studentId || !studentName)
+    return toast('Save your Student ID and name first (top of page).', 'error');
+  try {
+    const res = await apiFetch(`/api/courses/${courseId}/enroll`, {
+      method: 'POST',
+      body: JSON.stringify({ studentId, studentName })
+    });
+    toast(res.status === 'WAITLISTED'
+      ? `Added to waitlist for "${title}"`
+      : `Enrolled in "${title}"!`);
+    loadCourses(page);
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ── My enrollments ────────────────────────────────────────────────────────────
+async function loadEnrolled() {
+  const studentId = parseInt(sessionStorage.getItem('myStudentId'));
+  const el = document.getElementById('enrolledList');
+  if (!studentId) {
+    el.innerHTML = '<div style="color:var(--muted)">Save your Student ID above to see your enrollments.</div>';
+    return;
+  }
+  el.innerHTML = '<div style="color:var(--muted)">Loading…</div>';
+  try {
+    const data = await apiFetch(`/api/courses/enrollments/student/${studentId}`);
+    if (!data.length) { el.innerHTML = '<div class="empty-state">You have no enrollments yet.</div>'; return; }
+    const badgeClass = { ENROLLED:'green', WAITLISTED:'amber', DROPPED:'gray', COMPLETED:'blue' };
+    el.innerHTML = data.map(e => `
+      <div class="enrolled-row">
+        <div>
+          <div style="font-weight:500;font-size:.9rem">${e.courseTitle}</div>
+          <div style="font-size:.76rem;color:var(--muted);margin-top:.2rem">${e.courseCode} · Enrolled ${new Date(e.enrolledAt).toLocaleDateString()}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <span class="badge badge-${badgeClass[e.status]||'gray'}">${e.status}</span>
+          ${e.status === 'ENROLLED'
+            ? `<button class="btn btn-danger btn-sm" onclick="drop(${e.id},'${e.courseCode}')">Drop</button>`
+            : ''}
+        </div>
+      </div>`).join('');
+  } catch(e) { el.innerHTML = `<div style="color:#f87171">Error: ${e.message}</div>`; }
+}
+
+async function drop(courseId, code) {
+  const studentId = parseInt(sessionStorage.getItem('myStudentId'));
+  if (!confirm(`Drop ${code}?`)) return;
+  try {
+    await apiFetch(`/api/courses/${courseId}/enroll/${studentId}`, { method: 'DELETE' });
+    toast('Course dropped.');
+    loadEnrolled();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ── Wire up search ─────────────────────────────────────────────────────────────
+setTimeout(() => {
+  document.getElementById('searchInput').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadCourses(0), 400);
+  });
+}, 50);
+
+loadCourses();
+</script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+
+  # Serve frontend static files from resources/static/
+  webflux:
+    static-path-pattern: /**
+  web:
+    resources:
+      static-locations: classpath:/static/
+      add-mappings: true
+
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+
+      routes:
+        # Auth — public, no JWT required
+        - id: auth-service
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - StripPrefix=0
+
+        # Student service — JWT required
+        - id: student-service
+          uri: lb://STUDENT-SERVICE
+          predicates:
+            - Path=/api/students/**
+          filters:
+            - AuthenticationFilter
+
+        # Course service — JWT required
+        - id: course-service
+          uri: lb://COURSE-SERVICE
+          predicates:
+            - Path=/api/courses/**
+          filters:
+            - AuthenticationFilter
+
+        # Attendance service — JWT required
+        - id: attendance-service
+          uri: lb://ATTENDANCE-SERVICE
+          predicates:
+            - Path=/api/attendance/**
+          filters:
+            - AuthenticationFilter
+
+        # Grades service — JWT required
+        - id: grades-service
+          uri: lb://GRADES-SERVICE
+          predicates:
+            - Path=/api/grades/**
+          filters:
+            - AuthenticationFilter
+
+        # Root — visiting http://localhost:8080/ opens login page
+        - id: frontend-root
+          uri: forward:/login.html
+          predicates:
+            - Path=/
+          filters:
+            - StripPrefix=0
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+jwt:
+  secret: ${JWT_SECRET:smartUniversitySecretKey2024PleaseChangeInProduction}
+  expiration: 86400000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.university: DEBUG

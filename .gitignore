@@ -1,0 +1,8 @@
+# Project exclude paths
+/api-gateway/target/
+/attendance-service/target/
+/auth-service/target/
+/course-service/target/
+/grades-service/target/
+/service-registry/target/
+/student-service/target/

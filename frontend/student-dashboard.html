@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Student Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('STUDENT');
+const user = getUser();
+document.getElementById('app').innerHTML = buildSidebar('student-dashboard') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Welcome, ${user?.username} 👋</h1>
+    <p>Here's your academic overview</p>
+  </div>
+  <div class="stat-grid">
+    <div class="stat-card"><div class="stat-icon">📚</div><div class="stat-val" id="enrolledCount">—</div><div class="stat-label">Enrolled Courses</div></div>
+    <div class="stat-card"><div class="stat-icon">★</div><div class="stat-val" id="gpaVal">—</div><div class="stat-label">Current GPA</div></div>
+    <div class="stat-card"><div class="stat-icon">✓</div><div class="stat-val" id="attendVal">—</div><div class="stat-label">Avg Attendance</div></div>
+    <div class="stat-card"><div class="stat-icon">🎓</div><div class="stat-val" id="creditVal">—</div><div class="stat-label">Credit Hours</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
+    <div class="card">
+      <div class="card-title">⚡ Quick Actions</div>
+      <div style="display:flex;flex-direction:column;gap:.6rem">
+        <a href="student-courses.html" class="btn btn-ghost" style="justify-content:flex-start">📚 Browse &amp; Enroll in Courses</a>
+        <a href="student-grades.html" class="btn btn-ghost" style="justify-content:flex-start">★ View My Grades &amp; Transcript</a>
+        <a href="student-attendance.html" class="btn btn-ghost" style="justify-content:flex-start">✓ Check My Attendance</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📋 My Enrolled Courses</div>
+      <div id="myCoursesPreview" style="color:var(--muted);font-size:.875rem">
+        💡 Your <strong>DB ID</strong> is the number shown next to your name in the student list (ask your admin).
+        You need it to view grades, attendance, and enroll in courses. Enter it below.<br/><br/>
+        <label>Your Student DB ID</label>
+        <input type="number" id="myId" placeholder="e.g. 1" style="margin:0"/>
+        <button class="btn btn-primary btn-sm" style="margin-top:.5rem;width:100%" onclick="loadMyData()">Load My Data</button>
+      </div>
+    </div>
+  </div>
+</main>`;
+
+async function loadMyData() {
+  const id = parseInt(document.getElementById('myId').value);
+  if (!id) return toast('Enter your student ID.','error');
+  sessionStorage.setItem('myStudentId', id);
+  try {
+    const enrollments = await apiFetch(`/api/courses/enrollments/student/${id}`);
+    const active = (enrollments||[]).filter(e=>e.status==='ENROLLED');
+    document.getElementById('enrolledCount').textContent = active.length;
+    document.getElementById('creditVal').textContent = active.length * 3;
+
+    const preview = document.getElementById('myCoursesPreview');
+    if (!active.length) { preview.innerHTML='<div style="color:var(--muted)">Not enrolled in any courses yet.</div>'; return; }
+    preview.innerHTML = active.map(e=>`
+      <div style="padding:.5rem 0;border-bottom:1px solid var(--border)">
+        <div style="font-weight:500;font-size:.875rem">${e.courseTitle}</div>
+        <div style="font-size:.75rem;color:var(--muted)">${e.courseCode} · <span class="badge badge-green">${e.status}</span></div>
+      </div>`).join('');
+
+    // Try to load transcript for GPA
+    try {
+      const transcript = await apiFetch(`/api/grades/transcript/${id}`);
+      if (transcript?.gpa) document.getElementById('gpaVal').textContent = transcript.gpa.toFixed(2);
+    } catch(_) {}
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// Auto-load if we have a saved ID
+const savedId = sessionStorage.getItem('myStudentId');
+if (savedId) { document.getElementById('myId') && (document.getElementById('myId').value=savedId); setTimeout(loadMyData,100); }
+</script>
+</body>
+</html>

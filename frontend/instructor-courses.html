@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — My Courses</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .course-section{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:1.25rem}
+    .course-section-header{display:flex;justify-content:space-between;align-items:center;padding:1.1rem 1.25rem;cursor:pointer;transition:background .15s}
+    .course-section-header:hover{background:var(--surface2)}
+    .course-section-body{display:none;border-top:1px solid var(--border)}
+    .student-row{display:flex;align-items:center;justify-content:space-between;padding:.7rem 1.25rem;border-bottom:1px solid var(--border);font-size:.875rem}
+    .student-row:last-child{border-bottom:none}
+    .student-row:hover{background:rgba(255,255,255,.015)}
+    .avatar-sm{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:grid;place-items:center;font-weight:700;font-size:.78rem;color:#fff;flex-shrink:0}
+    .no-courses{text-align:center;padding:3rem;color:var(--muted)}
+    .no-courses .icon{font-size:2.5rem;margin-bottom:.75rem}
+    .info-box{background:rgba(167,139,250,.06);border:1px solid rgba(167,139,250,.2);border-radius:10px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:.875rem;color:var(--muted);line-height:1.6}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('INSTRUCTOR');
+const user = getUser();
+
+document.getElementById('app').innerHTML = buildSidebar('instructor-courses') + `
+<main class="main">
+  <div class="page-header">
+    <h1>My Courses</h1>
+    <p>Your assigned courses and enrolled students</p>
+  </div>
+  <div id="coursesPanel" style="color:var(--muted)">Loading your courses…</div>
+</main>`;
+
+// ── Matching logic ─────────────────────────────────────────────────────────────
+// A course belongs to this instructor if ANY of these match:
+//   1. course.instructorId  === instructor's username  (set by admin via assign flow)
+//   2. course.instructorName (case-insensitive) === instructor's username
+//   3. course.instructorName contains the instructor's username as a word
+function isMyCourse(course) {
+  const username = user.username.toLowerCase();
+  const id   = (course.instructorId   || '').toLowerCase().trim();
+  const name = (course.instructorName || '').toLowerCase().trim();
+  return (
+    id === username ||
+    name === username ||
+    name.includes(username) ||
+    // also match if instructorId contains username (e.g. "dr.smith" contains "smith")
+    id.includes(username)
+  );
+}
+
+async function load() {
+  const panel = document.getElementById('coursesPanel');
+  try {
+    // Fetch all pages to avoid missing courses (up to 200)
+    const data = await apiFetch('/api/courses?page=0&size=200');
+    const all  = data.content || [];
+    const mine = all.filter(isMyCourse);
+
+    if (!mine.length) {
+      panel.innerHTML = `
+        <div class="info-box">
+          <strong style="color:var(--text)">How courses are assigned to you:</strong><br/>
+          Your admin assigns courses to you from the Courses management page. They enter your
+          <strong style="color:var(--accent)">username (@${user.username})</strong> in the
+          "Instructor Username" field when assigning. Once assigned, your courses will appear here.
+        </div>
+        <div class="no-courses">
+          <div class="icon">📚</div>
+          No courses assigned to you yet.<br/>
+          <small>Ask your admin to assign you to a course using your username: <strong style="color:var(--accent)">${user.username}</strong></small>
+        </div>`;
+      return;
+    }
+
+    panel.innerHTML = mine.map(c => `
+      <div class="course-section" id="sec-${c.id}">
+        <div class="course-section-header" onclick="toggleCourse(${c.id}, this)">
+          <div style="display:flex;align-items:center;gap:.85rem">
+            <div style="background:rgba(167,139,250,.1);border:1px solid rgba(167,139,250,.2);border-radius:7px;
+              padding:.3rem .65rem;font-size:.73rem;font-weight:700;font-family:'Syne',sans-serif;color:#c4b5fd">
+              ${c.courseCode}
+            </div>
+            <div>
+              <div style="font-family:'Syne',sans-serif;font-weight:600;font-size:.95rem">${c.title}</div>
+              <div style="font-size:.75rem;color:var(--muted)">${c.department} · ${c.semester} · ${c.creditHours} credits</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:.75rem">
+            <span style="font-size:.8rem;color:var(--muted)">${c.currentEnrollment}/${c.maxCapacity} students</span>
+            <span class="badge badge-${c.status==='ACTIVE'?'green':'gray'}">${c.status}</span>
+            <span style="color:var(--muted);font-size:.8rem" id="arrow-${c.id}">▾</span>
+          </div>
+        </div>
+        <div class="course-section-body" id="body-${c.id}">
+          <div style="padding:.75rem 1.25rem;background:var(--surface2);display:flex;gap:.75rem;flex-wrap:wrap">
+            <a href="instructor-grades.html?courseId=${c.id}&courseCode=${encodeURIComponent(c.courseCode)}" class="btn btn-primary btn-sm">★ Enter Grades</a>
+            <a href="instructor-attendance.html?courseId=${c.id}&courseCode=${encodeURIComponent(c.courseCode)}" class="btn btn-ghost btn-sm">✓ Mark Attendance</a>
+          </div>
+          <div id="students-${c.id}" style="color:var(--muted);font-size:.875rem;padding:1rem 1.25rem">
+            Loading students…
+          </div>
+        </div>
+      </div>`).join('');
+
+    // Auto-load students for each course
+    mine.forEach(c => loadStudents(c.id));
+
+  } catch(e) {
+    panel.innerHTML = `<div style="color:#f87171;padding:2rem">Error loading courses: ${e.message}</div>`;
+  }
+}
+
+const openCourses = new Set();
+
+function toggleCourse(courseId, headerEl) {
+  const body  = document.getElementById(`body-${courseId}`);
+  const arrow = document.getElementById(`arrow-${courseId}`);
+  const isOpen = body.style.display !== 'none' && body.style.display !== '';
+  body.style.display  = isOpen ? 'none' : '';
+  arrow.textContent   = isOpen ? '▾' : '▴';
+}
+
+async function loadStudents(courseId) {
+  const el = document.getElementById(`students-${courseId}`);
+  if (!el) return;
+  try {
+    const enrollments = await apiFetch(`/api/courses/${courseId}/enrollments`);
+    const active = (enrollments || []).filter(e => e.status === 'ENROLLED' || e.status === 'WAITLISTED');
+    if (!active.length) {
+      el.innerHTML = '<div style="color:var(--muted);padding:.5rem 0">No students enrolled yet.</div>';
+      return;
+    }
+    el.innerHTML = active.map(e => `
+      <div class="student-row">
+        <div style="display:flex;align-items:center;gap:.65rem">
+          <div class="avatar-sm">${e.studentName?.[0]?.toUpperCase() || 'S'}</div>
+          <div>
+            <div style="font-weight:500">${e.studentName}</div>
+            <div style="font-size:.73rem;color:var(--muted)">ID: ${e.studentId}</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <span class="badge badge-${e.status==='ENROLLED'?'green':'amber'}">${e.status}</span>
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    el.innerHTML = `<div style="color:#f87171;font-size:.82rem">${e.message}</div>`;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UniSys — Attendance</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    :root {
+      --bg:#080c14; --surface:#0e1420; --surface2:#131b2a;
+      --border:#1c2535; --accent:#3b82f6; --accent2:#06b6d4;
+      --text:#e2e8f0; --muted:#64748b;
+      --green:#22c55e; --red:#ef4444; --amber:#f59e0b; --purple:#a78bfa;
+    }
+    body { background:var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; display:flex; min-height:100vh; }
+    .main { flex:1; padding:2rem 2.5rem; overflow-y:auto; }
+
+    .page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem; flex-wrap:wrap; gap:1rem; }
+    .page-header h1 { font-family:'Syne',sans-serif; font-size:1.6rem; font-weight:700; }
+    .page-header p  { color:var(--muted); font-size:.875rem; margin-top:.2rem; }
+
+    .btn { padding:.6rem 1.1rem; border-radius:9px; font-family:'Syne',sans-serif; font-weight:600; font-size:.85rem; cursor:pointer; border:none; transition:all .18s; }
+    .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+    .btn-primary:hover { opacity:.9; }
+    .btn-ghost { background:var(--surface); border:1px solid var(--border); color:var(--text); }
+    .btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+    .btn-sm { padding:.4rem .8rem; font-size:.78rem; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+
+    /* Layout: two-column */
+    .layout { display:grid; grid-template-columns:340px 1fr; gap:1.5rem; align-items:start; }
+
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:1.5rem; }
+    .card-title { font-family:'Syne',sans-serif; font-size:1rem; font-weight:600; margin-bottom:1.25rem; }
+
+    label { display:block; font-size:.75rem; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin-bottom:.4rem; }
+    input, select { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:.7rem .9rem; color:var(--text); font-family:'DM Sans',sans-serif; font-size:.875rem; outline:none; transition:border-color .2s; margin-bottom:.9rem; }
+    input:focus, select:focus { border-color:var(--accent); }
+    input::placeholder { color:var(--muted); }
+    select option { background:var(--surface); }
+
+    /* Status buttons */
+    .status-pills { display:flex; gap:.4rem; flex-wrap:wrap; }
+    .status-pill {
+      padding:.35rem .8rem; border-radius:20px; font-size:.78rem; font-weight:600;
+      cursor:pointer; border:1px solid transparent; transition:all .15s;
+    }
+    .pill-PRESENT  { background:rgba(34,197,94,.1);  color:#86efac;  border-color:rgba(34,197,94,.2);  }
+    .pill-ABSENT   { background:rgba(239,68,68,.1);  color:#fca5a5;  border-color:rgba(239,68,68,.2);  }
+    .pill-LATE     { background:rgba(245,158,11,.1); color:#fcd34d;  border-color:rgba(245,158,11,.2); }
+    .pill-EXCUSED  { background:rgba(167,139,250,.1);color:#c4b5fd;  border-color:rgba(167,139,250,.2);}
+    .pill-PRESENT.selected  { background:rgba(34,197,94,.25);  border-color:#22c55e; }
+    .pill-ABSENT.selected   { background:rgba(239,68,68,.25);  border-color:#ef4444; }
+    .pill-LATE.selected     { background:rgba(245,158,11,.25); border-color:#f59e0b; }
+    .pill-EXCUSED.selected  { background:rgba(167,139,250,.25);border-color:#a78bfa; }
+
+    /* Bulk attendance table */
+    .bulk-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:.5rem; }
+    .bulk-actions { display:flex; gap:.4rem; }
+
+    .roster-table { width:100%; border-collapse:collapse; }
+    .roster-table th { padding:.65rem 1rem; text-align:left; font-size:.72rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; background:var(--surface2); }
+    .roster-table td { padding:.75rem 1rem; font-size:.875rem; border-top:1px solid var(--border); vertical-align:middle; }
+    .roster-table tr:hover td { background:rgba(255,255,255,.015); }
+    .student-info .name  { font-weight:500; }
+    .student-info .sid   { font-size:.75rem; color:var(--muted); }
+
+    .status-select {
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:7px; padding:.35rem .65rem; color:var(--text);
+      font-size:.8rem; font-family:'DM Sans',sans-serif; cursor:pointer; outline:none;
+      margin-bottom:0;
+    }
+    .status-select.PRESENT { border-color:rgba(34,197,94,.4); color:#86efac; }
+    .status-select.ABSENT  { border-color:rgba(239,68,68,.4); color:#fca5a5; }
+    .status-select.LATE    { border-color:rgba(245,158,11,.4); color:#fcd34d; }
+    .status-select.EXCUSED { border-color:rgba(167,139,250,.4);color:#c4b5fd; }
+
+    /* Summary panel */
+    .summary-grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; margin-bottom:1.25rem; }
+    .sum-card { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:1rem; text-align:center; }
+    .sum-val  { font-family:'Syne',sans-serif; font-size:1.4rem; font-weight:700; }
+    .sum-label{ font-size:.75rem; color:var(--muted); margin-top:.25rem; text-transform:uppercase; letter-spacing:.5px; }
+    .sum-pct  { font-family:'Syne',sans-serif; font-size:2rem; font-weight:800; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+
+    .circle-wrap { text-align:center; margin-bottom:1.25rem; }
+    svg.donut { width:120px; height:120px; }
+
+    .records-list { display:flex; flex-direction:column; gap:.5rem; max-height:280px; overflow-y:auto; }
+    .record-row { display:flex; align-items:center; justify-content:space-between; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:.6rem .9rem; }
+    .record-date { font-size:.8rem; font-weight:500; }
+    .record-notes { font-size:.73rem; color:var(--muted); }
+
+    .badge { display:inline-flex; padding:.22rem .6rem; border-radius:20px; font-size:.72rem; font-weight:600; }
+    .badge-PRESENT { background:rgba(34,197,94,.1); color:#86efac; }
+    .badge-ABSENT  { background:rgba(239,68,68,.1); color:#fca5a5; }
+    .badge-LATE    { background:rgba(245,158,11,.1);color:#fcd34d; }
+    .badge-EXCUSED { background:rgba(167,139,250,.1);color:#c4b5fd;}
+
+    .empty-msg { color:var(--muted); font-size:.875rem; padding:1.5rem; text-align:center; }
+
+    @media(max-width:900px) { .layout { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body id="app"></body>
+<script>
+requireAuth();
+const user = getUser();
+const isStaff = user?.role === 'ADMIN' || user?.role === 'INSTRUCTOR';
+
+document.getElementById('app').innerHTML = SHARED_STYLES + buildNav('attendance') + `
+<main class="main">
+  <div class="page-header">
+    <div><h1>Attendance</h1><p>Track and review student attendance records</p></div>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: Mark / Query form -->
+    <div style="display:flex;flex-direction:column;gap:1.25rem">
+
+      ${isStaff ? `
+      <div class="card">
+        <div class="card-title">📋 Mark Attendance</div>
+        <label>Course ID</label>
+        <input type="number" id="markCourseId" placeholder="Course database ID"/>
+        <label>Course Code</label>
+        <input type="text" id="markCourseCode" placeholder="CS-101"/>
+        <label>Student ID</label>
+        <input type="number" id="markStudentId" placeholder="Student database ID"/>
+        <label>Student Name</label>
+        <input type="text" id="markStudentName" placeholder="Full name"/>
+        <label>Session Date</label>
+        <input type="date" id="markDate"/>
+        <label>Status</label>
+        <div class="status-pills" id="statusPills">
+          <span class="status-pill pill-PRESENT selected" data-s="PRESENT">✓ Present</span>
+          <span class="status-pill pill-ABSENT"  data-s="ABSENT">✗ Absent</span>
+          <span class="status-pill pill-LATE"    data-s="LATE">⏱ Late</span>
+          <span class="status-pill pill-EXCUSED" data-s="EXCUSED">📋 Excused</span>
+        </div>
+        <input type="hidden" id="markStatus" value="PRESENT"/>
+        <div style="margin-top:.9rem">
+          <input type="text" id="markNotes" placeholder="Optional notes…"/>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:.25rem" onclick="markOne()">Mark Attendance</button>
+      </div>` : ''}
+
+      <div class="card">
+        <div class="card-title">🔍 View Summary</div>
+        <label>Student ID</label>
+        <input type="number" id="sumStudentId" placeholder="Student database ID"/>
+        <label>Course ID</label>
+        <input type="number" id="sumCourseId" placeholder="Course database ID"/>
+        <button class="btn btn-ghost" style="width:100%" onclick="loadSummary()">Load Summary</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📅 Session Roster</div>
+        <label>Course ID</label>
+        <input type="number" id="rosterCourseId" placeholder="Course database ID"/>
+        <label>Session Date</label>
+        <input type="date" id="rosterDate"/>
+        <button class="btn btn-ghost" style="width:100%" onclick="loadRoster()">Load Roster</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Summary + Records -->
+    <div style="display:flex;flex-direction:column;gap:1.25rem">
+      <div class="card" id="summaryCard" style="display:none">
+        <div class="card-title">📊 Attendance Summary</div>
+        <div class="circle-wrap">
+          <svg class="donut" viewBox="0 0 36 36">
+            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+              fill="none" stroke="#1c2535" stroke-width="3"/>
+            <path id="donutArc" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+              fill="none" stroke="url(#grad)" stroke-width="3"
+              stroke-dasharray="0, 100" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#3b82f6"/>
+                <stop offset="100%" stop-color="#06b6d4"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="sum-pct" id="sumPct">—%</div>
+          <div style="font-size:.8rem;color:var(--muted)">Attendance Rate</div>
+        </div>
+        <div class="summary-grid" id="sumGrid"></div>
+      </div>
+
+      <div class="card" id="recordsCard">
+        <div class="card-title" id="recordsTitle">Attendance Records</div>
+        <div class="records-list" id="recordsList">
+          <div class="empty-msg">Use the forms on the left to load records.</div>
+        </div>
+      </div>
+
+      <!-- Bulk section for staff -->
+      ${isStaff ? `
+      <div class="card">
+        <div class="bulk-header">
+          <span class="card-title" style="margin-bottom:0">📋 Bulk Session Entry</span>
+          <div class="bulk-actions">
+            <button class="btn btn-ghost btn-sm" onclick="setAll('PRESENT')">All Present</button>
+            <button class="btn btn-ghost btn-sm" onclick="setAll('ABSENT')">All Absent</button>
+            <button class="btn btn-primary btn-sm" onclick="submitBulk()">Submit All</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap">
+          <div style="flex:1;min-width:120px">
+            <label>Course ID</label>
+            <input type="number" id="bulkCourseId" placeholder="Course ID" style="margin-bottom:0"/>
+          </div>
+          <div style="flex:1;min-width:120px">
+            <label>Course Code</label>
+            <input type="text" id="bulkCourseCode" placeholder="CS-101" style="margin-bottom:0"/>
+          </div>
+          <div style="flex:1;min-width:140px">
+            <label>Session Date</label>
+            <input type="date" id="bulkDate" style="margin-bottom:0"/>
+          </div>
+        </div>
+        <table class="roster-table">
+          <thead>
+            <tr><th>#</th><th>Student</th><th>Status</th><th>Notes</th></tr>
+          </thead>
+          <tbody id="bulkBody"></tbody>
+        </table>
+        <button class="btn btn-ghost btn-sm" style="margin-top:.75rem;width:100%" onclick="addBulkRow()">+ Add Student Row</button>
+      </div>` : ''}
+    </div>
+  </div>
+</main>`;
+
+// ── Status pills ──────────────────────────────────────────────────────────────
+document.querySelectorAll('.status-pill').forEach(p => {
+  p.addEventListener('click', () => {
+    document.querySelectorAll('.status-pill').forEach(x => x.classList.remove('selected'));
+    p.classList.add('selected');
+    document.getElementById('markStatus').value = p.dataset.s;
+  });
+});
+
+// Set default date
+const today = new Date().toISOString().split('T')[0];
+document.querySelectorAll('input[type=date]').forEach(d => d.value = today);
+
+// ── Mark single ───────────────────────────────────────────────────────────────
+async function markOne() {
+  const courseId   = parseInt(document.getElementById('markCourseId').value);
+  const courseCode = document.getElementById('markCourseCode').value.trim();
+  const studentId  = parseInt(document.getElementById('markStudentId').value);
+  const studentName= document.getElementById('markStudentName').value.trim();
+  const sessionDate= document.getElementById('markDate').value;
+  const status     = document.getElementById('markStatus').value;
+  const notes      = document.getElementById('markNotes').value.trim();
+
+  if (!courseId||!courseCode||!studentId||!studentName||!sessionDate)
+    return toast('Fill all required fields.','error');
+
+  try {
+    await apiFetch('/api/attendance', {
+      method:'POST',
+      body: JSON.stringify({ courseId, courseCode, studentId, studentName, sessionDate, status, notes })
+    });
+    toast(`Marked ${status} for ${studentName}!`);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ── Summary ───────────────────────────────────────────────────────────────────
+async function loadSummary() {
+  const studentId = parseInt(document.getElementById('sumStudentId').value);
+  const courseId  = parseInt(document.getElementById('sumCourseId').value);
+  if (!studentId||!courseId) return toast('Enter both Student ID and Course ID.','error');
+
+  try {
+    const [sum, records] = await Promise.all([
+      apiFetch(`/api/attendance/summary/student/${studentId}/course/${courseId}`),
+      apiFetch(`/api/attendance/student/${studentId}/course/${courseId}`)
+    ]);
+
+    // Show summary card
+    const card = document.getElementById('summaryCard');
+    card.style.display='';
+    document.getElementById('sumPct').textContent = sum.attendancePercentage.toFixed(1)+'%';
+
+    // Donut
+    const arc = document.getElementById('donutArc');
+    arc.setAttribute('stroke-dasharray', `${sum.attendancePercentage}, 100`);
+
+    document.getElementById('sumGrid').innerHTML = `
+      <div class="sum-card"><div class="sum-val" style="color:#86efac">${sum.present}</div><div class="sum-label">Present</div></div>
+      <div class="sum-card"><div class="sum-val" style="color:#fca5a5">${sum.absent}</div><div class="sum-label">Absent</div></div>
+      <div class="sum-card"><div class="sum-val" style="color:#fcd34d">${sum.late}</div><div class="sum-label">Late</div></div>
+      <div class="sum-card"><div class="sum-val" style="color:#c4b5fd">${sum.excused}</div><div class="sum-label">Excused</div></div>`;
+
+    // Records
+    document.getElementById('recordsTitle').textContent = `Records — ${sum.studentName} (${sum.courseCode})`;
+    renderRecords(records);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ── Session roster ────────────────────────────────────────────────────────────
+async function loadRoster() {
+  const courseId = parseInt(document.getElementById('rosterCourseId').value);
+  const date     = document.getElementById('rosterDate').value;
+  if (!courseId||!date) return toast('Enter Course ID and date.','error');
+
+  try {
+    const data = await apiFetch(`/api/attendance/course/${courseId}/session?date=${date}`);
+    document.getElementById('recordsTitle').textContent = `Session Roster — ${date} (${data.length} entries)`;
+    renderRecords(data);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+function renderRecords(records) {
+  const el = document.getElementById('recordsList');
+  if (!records.length) { el.innerHTML='<div class="empty-msg">No records found.</div>'; return; }
+  el.innerHTML = records.map(r=>`
+    <div class="record-row">
+      <div>
+        <div class="record-date">${r.studentName} — ${r.sessionDate}</div>
+        ${r.notes?`<div class="record-notes">${r.notes}</div>`:''}
+      </div>
+      <span class="badge badge-${r.status}">${r.status}</span>
+    </div>`).join('');
+}
+
+// ── Bulk attendance ───────────────────────────────────────────────────────────
+let bulkRows = [];
+function addBulkRow() {
+  const idx = bulkRows.length;
+  bulkRows.push({ studentId:'', studentName:'', status:'PRESENT', notes:'' });
+  renderBulkTable();
+}
+
+function renderBulkTable() {
+  const body = document.getElementById('bulkBody');
+  if (!body) return;
+  body.innerHTML = bulkRows.map((r,i)=>`
+    <tr>
+      <td style="color:var(--muted);font-size:.78rem">${i+1}</td>
+      <td>
+        <input type="number" placeholder="Student ID" value="${r.studentId}"
+          onchange="bulkRows[${i}].studentId=this.value"
+          style="margin-bottom:.3rem;padding:.4rem .6rem;font-size:.8rem"/>
+        <input type="text" placeholder="Student Name" value="${r.studentName}"
+          onchange="bulkRows[${i}].studentName=this.value"
+          style="margin-bottom:0;padding:.4rem .6rem;font-size:.8rem"/>
+      </td>
+      <td>
+        <select class="status-select ${r.status}" onchange="bulkRows[${i}].status=this.value;this.className='status-select '+this.value">
+          <option value="PRESENT" ${r.status==='PRESENT'?'selected':''}>Present</option>
+          <option value="ABSENT"  ${r.status==='ABSENT' ?'selected':''}>Absent</option>
+          <option value="LATE"    ${r.status==='LATE'   ?'selected':''}>Late</option>
+          <option value="EXCUSED" ${r.status==='EXCUSED'?'selected':''}>Excused</option>
+        </select>
+      </td>
+      <td><input type="text" placeholder="Notes" value="${r.notes}" onchange="bulkRows[${i}].notes=this.value" style="margin-bottom:0;padding:.4rem .6rem;font-size:.8rem"/></td>
+    </tr>`).join('');
+}
+
+function setAll(status) {
+  bulkRows.forEach(r=>r.status=status);
+  renderBulkTable();
+}
+
+async function submitBulk() {
+  const courseId   = parseInt(document.getElementById('bulkCourseId')?.value);
+  const courseCode = document.getElementById('bulkCourseCode')?.value.trim();
+  const sessionDate= document.getElementById('bulkDate')?.value;
+  if (!courseId||!courseCode||!sessionDate||!bulkRows.length)
+    return toast('Fill course info and add rows.','error');
+
+  const entries = bulkRows.map(r=>({
+    studentId: parseInt(r.studentId), studentName:r.studentName,
+    status:r.status, notes:r.notes
+  })).filter(r=>r.studentId&&r.studentName);
+
+  if (!entries.length) return toast('No valid rows to submit.','error');
+
+  try {
+    await apiFetch('/api/attendance/bulk', {
+      method:'POST',
+      body:JSON.stringify({ courseId, courseCode, sessionDate, entries })
+    });
+    toast(`Submitted ${entries.length} attendance records!`);
+    bulkRows=[];
+    renderBulkTable();
+  } catch(e) { toast(e.message,'error'); }
+}
+</script>
+</html>

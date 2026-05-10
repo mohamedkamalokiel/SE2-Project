@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UniSys — Grades</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    :root {
+      --bg:#080c14; --surface:#0e1420; --surface2:#131b2a;
+      --border:#1c2535; --accent:#3b82f6; --accent2:#06b6d4;
+      --text:#e2e8f0; --muted:#64748b;
+      --green:#22c55e; --red:#ef4444; --amber:#f59e0b;
+    }
+    body { background:var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; display:flex; min-height:100vh; }
+    .main { flex:1; padding:2rem 2.5rem; overflow-y:auto; }
+
+    .page-header { margin-bottom:2rem; }
+    .page-header h1 { font-family:'Syne',sans-serif; font-size:1.6rem; font-weight:700; }
+    .page-header p  { color:var(--muted); font-size:.875rem; margin-top:.2rem; }
+
+    .btn { padding:.6rem 1.1rem; border-radius:9px; font-family:'Syne',sans-serif; font-weight:600; font-size:.85rem; cursor:pointer; border:none; transition:all .18s; }
+    .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+    .btn-primary:hover { opacity:.9; }
+    .btn-ghost { background:var(--surface); border:1px solid var(--border); color:var(--text); }
+    .btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+    .btn-sm { padding:.4rem .8rem; font-size:.78rem; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+
+    .tabs { display:flex; gap:.5rem; margin-bottom:1.75rem; flex-wrap:wrap; }
+    .tab { padding:.5rem 1.25rem; border-radius:9px; font-size:.875rem; cursor:pointer; border:1px solid var(--border); color:var(--muted); transition:all .18s; background:none; font-family:'DM Sans',sans-serif; }
+    .tab.active { border-color:var(--accent); color:var(--accent); background:rgba(59,130,246,.08); font-weight:500; }
+
+    .layout { display:grid; grid-template-columns:340px 1fr; gap:1.5rem; align-items:start; }
+
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:1.5rem; }
+    .card-title { font-family:'Syne',sans-serif; font-size:1rem; font-weight:600; margin-bottom:1.25rem; }
+
+    label { display:block; font-size:.75rem; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin-bottom:.4rem; }
+    input, select { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:.7rem .9rem; color:var(--text); font-family:'DM Sans',sans-serif; font-size:.875rem; outline:none; transition:border-color .2s; margin-bottom:.9rem; }
+    input:focus, select:focus { border-color:var(--accent); }
+    input::placeholder { color:var(--muted); }
+    select option { background:var(--surface); }
+
+    /* Grade cards */
+    .grades-list { display:flex; flex-direction:column; gap:.75rem; }
+    .grade-card {
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:12px; padding:1.1rem;
+      display:flex; align-items:center; gap:1rem;
+    }
+    .grade-letter {
+      width:52px; height:52px; border-radius:12px; flex-shrink:0;
+      display:grid; place-items:center;
+      font-family:'Syne',sans-serif; font-size:1.3rem; font-weight:800;
+    }
+    .letter-A  { background:rgba(34,197,94,.15); color:#86efac; }
+    .letter-B  { background:rgba(59,130,246,.15); color:#93c5fd; }
+    .letter-C  { background:rgba(245,158,11,.15); color:#fcd34d; }
+    .letter-D  { background:rgba(249,115,22,.15); color:#fdba74; }
+    .letter-F  { background:rgba(239,68,68,.15);  color:#fca5a5; }
+
+    .grade-info { flex:1 }
+    .grade-name { font-weight:600; font-size:.9rem; }
+    .grade-sub  { font-size:.78rem; color:var(--muted); margin-top:.2rem; }
+    .grade-right { text-align:right; }
+    .grade-score { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:700; }
+    .grade-max   { font-size:.78rem; color:var(--muted); }
+    .grade-weight{ font-size:.72rem; color:var(--muted); margin-top:.2rem; }
+
+    .score-bar-wrap { margin-top:.5rem; }
+    .score-track { height:4px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .score-fill  { height:100%; border-radius:99px; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .8s; }
+
+    /* Transcript */
+    .transcript-header {
+      background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(6,182,212,.1));
+      border:1px solid rgba(59,130,246,.2); border-radius:14px;
+      padding:1.5rem; margin-bottom:1.25rem;
+      display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;
+    }
+    .transcript-name { font-family:'Syne',sans-serif; font-size:1.2rem; font-weight:700; }
+    .gpa-display { text-align:center; }
+    .gpa-val { font-family:'Syne',sans-serif; font-size:2.5rem; font-weight:800; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; line-height:1; }
+    .gpa-label { font-size:.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin-top:.2rem; }
+
+    .course-section { margin-bottom:1.25rem; }
+    .course-section-header {
+      display:flex; justify-content:space-between; align-items:center;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:10px; padding:.8rem 1rem; margin-bottom:.6rem; cursor:pointer;
+    }
+    .course-section-title { font-family:'Syne',sans-serif; font-size:.9rem; font-weight:600; }
+    .course-grade-badge { font-family:'Syne',sans-serif; font-size:1rem; font-weight:800; }
+
+    .assessment-table { width:100%; border-collapse:collapse; font-size:.83rem; }
+    .assessment-table th { padding:.5rem .9rem; text-align:left; font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+    .assessment-table td { padding:.55rem .9rem; border-top:1px solid var(--border); }
+    .assessment-table tr:hover td { background:rgba(255,255,255,.015); }
+
+    .badge { display:inline-flex; padding:.22rem .6rem; border-radius:20px; font-size:.72rem; font-weight:500; }
+    .badge-type { background:rgba(59,130,246,.1); color:#93c5fd; }
+
+    .empty-msg { color:var(--muted); font-size:.875rem; text-align:center; padding:2.5rem; }
+  </style>
+</head>
+<body id="app"></body>
+<script>
+requireAuth();
+const user = getUser();
+const isStaff = user?.role === 'ADMIN' || user?.role === 'INSTRUCTOR';
+
+document.getElementById('app').innerHTML = SHARED_STYLES + buildNav('grades') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Grades & Exams</h1>
+    <p>Manage assessments, view grades, and generate transcripts</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="grades">📊 Student Grades</button>
+    <button class="tab" data-tab="transcript">📄 Transcript</button>
+    ${isStaff ? '<button class="tab" data-tab="submit">✏️ Submit Grade</button>' : ''}
+  </div>
+
+  <!-- Tab: Student Grades -->
+  <div id="tab-grades">
+    <div class="layout">
+      <div class="card">
+        <div class="card-title">🔍 Look Up Grades</div>
+        <label>Student ID</label>
+        <input type="number" id="gStudentId" placeholder="Student database ID"/>
+        <label>Course ID</label>
+        <input type="number" id="gCourseId" placeholder="Course database ID"/>
+        <button class="btn btn-primary" style="width:100%;margin-top:.25rem" onclick="loadGrades()">Load Grades</button>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-title" id="gradesTitle">Assessment Results</div>
+          <div class="grades-list" id="gradesList">
+            <div class="empty-msg">Enter a Student ID and Course ID to view grades.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: Transcript -->
+  <div id="tab-transcript" style="display:none">
+    <div class="layout">
+      <div class="card">
+        <div class="card-title">📄 Generate Transcript</div>
+        <label>Student ID</label>
+        <input type="number" id="tStudentId" placeholder="Student database ID"/>
+        <button class="btn btn-primary" style="width:100%;margin-top:.25rem" onclick="loadTranscript()">Generate Transcript</button>
+      </div>
+      <div id="transcriptPanel">
+        <div class="card"><div class="empty-msg">Enter a Student ID to generate a transcript.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: Submit Grade -->
+  ${isStaff ? `
+  <div id="tab-submit" style="display:none">
+    <div class="layout">
+      <div class="card">
+        <div class="card-title">✏️ Submit Assessment Grade</div>
+        <label>Student ID</label>
+        <input type="number" id="sStudentId" placeholder="Student database ID"/>
+        <label>Student Name</label>
+        <input type="text" id="sStudentName" placeholder="Full name"/>
+        <label>Course ID</label>
+        <input type="number" id="sCourseId" placeholder="Course database ID"/>
+        <label>Course Code</label>
+        <input type="text" id="sCourseCode" placeholder="CS-101"/>
+        <label>Assessment Type</label>
+        <select id="sType">
+          <option value="QUIZ">Quiz</option>
+          <option value="MIDTERM">Midterm</option>
+          <option value="FINAL_EXAM">Final Exam</option>
+          <option value="ASSIGNMENT">Assignment</option>
+          <option value="PROJECT">Project</option>
+          <option value="LAB">Lab</option>
+          <option value="PARTICIPATION">Participation</option>
+        </select>
+        <label>Assessment Name</label>
+        <input type="text" id="sAssessName" placeholder="e.g. Midterm Exam Week 8"/>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+          <div>
+            <label>Score</label>
+            <input type="number" id="sScore" placeholder="85" min="0"/>
+          </div>
+          <div>
+            <label>Max Score</label>
+            <input type="number" id="sMaxScore" placeholder="100" min="1"/>
+          </div>
+        </div>
+        <label>Weight (%)</label>
+        <input type="number" id="sWeight" placeholder="25" min="0" max="100"/>
+        <label>Feedback (optional)</label>
+        <input type="text" id="sFeedback" placeholder="Good work on section 3…"/>
+        <button class="btn btn-primary" style="width:100%;margin-top:.25rem" id="submitGradeBtn" onclick="submitGrade()">Submit Grade</button>
+      </div>
+      <div class="card">
+        <div class="card-title">💡 Grading Guide</div>
+        <div style="display:flex;flex-direction:column;gap:.6rem;font-size:.875rem">
+          ${[['A','≥ 93%','4.0'],['A-','≥ 90%','3.7'],['B+','≥ 87%','3.3'],['B','≥ 83%','3.0'],
+             ['B-','≥ 80%','2.7'],['C+','≥ 77%','2.3'],['C','≥ 73%','2.0'],
+             ['C-','≥ 70%','1.7'],['D','≥ 60%','1.0'],['F','< 60%','0.0']].map(([l,r,p])=>`
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;background:var(--surface2);border:1px solid var(--border);border-radius:8px">
+            <span style="font-family:'Syne',sans-serif;font-weight:700;font-size:1rem">${l}</span>
+            <span style="color:var(--muted);font-size:.82rem">${r}</span>
+            <span style="color:var(--accent);font-size:.82rem">${p} pts</span>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>
+  </div>` : ''}
+</main>`;
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.querySelectorAll('[id^=tab-]').forEach(el=>el.style.display='none');
+    document.getElementById('tab-'+t.dataset.tab).style.display='';
+  });
+});
+
+// ── Letter helpers ─────────────────────────────────────────────────────────────
+function letterClass(l) {
+  if (!l) return 'letter-F';
+  const c = l[0].toUpperCase();
+  if (['A'].includes(c)) return 'letter-A';
+  if (['B'].includes(c)) return 'letter-B';
+  if (['C'].includes(c)) return 'letter-C';
+  if (['D'].includes(c)) return 'letter-D';
+  return 'letter-F';
+}
+
+// ── Load student grades ───────────────────────────────────────────────────────
+async function loadGrades() {
+  const studentId = parseInt(document.getElementById('gStudentId').value);
+  const courseId  = parseInt(document.getElementById('gCourseId').value);
+  if (!studentId||!courseId) return toast('Enter both IDs.','error');
+
+  const list = document.getElementById('gradesList');
+  list.innerHTML = '<div class="empty-msg">Loading…</div>';
+
+  try {
+    const data = await apiFetch(`/api/grades/student/${studentId}/course/${courseId}`);
+    document.getElementById('gradesTitle').textContent = `Grades (${data.length} assessments)`;
+
+    if (!data.length) { list.innerHTML='<div class="empty-msg">No grades found.</div>'; return; }
+
+    list.innerHTML = data.map(g=>`
+      <div class="grade-card">
+        <div class="grade-letter ${letterClass(g.letterGrade)}">${g.letterGrade||'?'}</div>
+        <div class="grade-info">
+          <div class="grade-name">${g.assessmentName}</div>
+          <div class="grade-sub">${g.assessmentType} · Graded by ${g.gradedBy||'—'}</div>
+          <div class="score-bar-wrap">
+            <div class="score-track">
+              <div class="score-fill" style="width:${g.percentage||0}%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="grade-right">
+          <div class="grade-score">${g.score}/${g.maxScore}</div>
+          <div class="grade-max">${g.percentage?.toFixed(1)}%</div>
+          <div class="grade-weight">Weight: ${g.weight}%</div>
+        </div>
+      </div>`).join('');
+  } catch(e) { toast(e.message,'error'); list.innerHTML='<div class="empty-msg">Failed to load.</div>'; }
+}
+
+// ── Transcript ────────────────────────────────────────────────────────────────
+async function loadTranscript() {
+  const studentId = parseInt(document.getElementById('tStudentId').value);
+  if (!studentId) return toast('Enter Student ID.','error');
+
+  const panel = document.getElementById('transcriptPanel');
+  panel.innerHTML='<div class="card"><div class="empty-msg">Loading transcript…</div></div>';
+
+  try {
+    const t = await apiFetch(`/api/grades/transcript/${studentId}`);
+    const gpaColor = t.gpa>=3.5?'#86efac':t.gpa>=2.5?'#93c5fd':t.gpa>=1.5?'#fcd34d':'#fca5a5';
+
+    panel.innerHTML = `
+      <div>
+        <div class="transcript-header">
+          <div>
+            <div class="transcript-name">${t.studentName}</div>
+            <div style="color:var(--muted);font-size:.85rem;margin-top:.25rem">Student ID: ${t.studentId} · ${t.totalCreditHours} Credit Hours</div>
+          </div>
+          <div class="gpa-display">
+            <div class="gpa-val" style="color:${gpaColor}">${t.gpa.toFixed(2)}</div>
+            <div class="gpa-label">Cumulative GPA</div>
+          </div>
+        </div>
+        ${t.courses.map(c=>`
+        <div class="course-section">
+          <div class="course-section-header" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none'">
+            <span class="course-section-title">${c.courseCode}</span>
+            <div style="display:flex;align-items:center;gap:1rem">
+              <span style="color:var(--muted);font-size:.8rem">${c.weightedAverage?.toFixed(1)}%</span>
+              <span class="course-grade-badge ${letterClass(c.letterGrade)}" style="padding:.3rem .7rem;border-radius:8px;font-size:1rem">${c.letterGrade}</span>
+              <span style="color:var(--muted);font-size:.8rem">${c.gradePoints} pts</span>
+            </div>
+          </div>
+          <div style="overflow:hidden">
+            <table class="assessment-table">
+              <thead><tr><th>Assessment</th><th>Type</th><th>Score</th><th>%</th><th>Weight</th></tr></thead>
+              <tbody>
+                ${c.assessments.map(a=>`
+                <tr>
+                  <td>${a.assessmentName}</td>
+                  <td><span class="badge badge-type">${a.assessmentType}</span></td>
+                  <td>${a.score}/${a.maxScore}</td>
+                  <td>${a.percentage?.toFixed(1)}%</td>
+                  <td>${a.weight}%</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`).join('')}
+      </div>`;
+  } catch(e) { panel.innerHTML=`<div class="card"><div class="empty-msg" style="color:#f87171">${e.message}</div></div>`; }
+}
+
+// ── Submit grade ──────────────────────────────────────────────────────────────
+async function submitGrade() {
+  const studentId   = parseInt(document.getElementById('sStudentId').value);
+  const studentName = document.getElementById('sStudentName').value.trim();
+  const courseId    = parseInt(document.getElementById('sCourseId').value);
+  const courseCode  = document.getElementById('sCourseCode').value.trim();
+  const assessmentType = document.getElementById('sType').value;
+  const assessmentName = document.getElementById('sAssessName').value.trim();
+  const score       = parseFloat(document.getElementById('sScore').value);
+  const maxScore    = parseFloat(document.getElementById('sMaxScore').value);
+  const weight      = parseFloat(document.getElementById('sWeight').value);
+  const feedback    = document.getElementById('sFeedback').value.trim();
+
+  if (!studentId||!studentName||!courseId||!courseCode||!assessmentName||isNaN(score)||isNaN(maxScore)||isNaN(weight))
+    return toast('Please fill all required fields.','error');
+  if (score > maxScore) return toast('Score cannot exceed max score.','error');
+  if (weight < 0||weight > 100) return toast('Weight must be 0-100.','error');
+
+  const btn = document.getElementById('submitGradeBtn');
+  btn.disabled=true; btn.textContent='Submitting…';
+
+  try {
+    const res = await apiFetch('/api/grades', {
+      method:'POST',
+      body: JSON.stringify({ studentId, studentName, courseId, courseCode, assessmentType, assessmentName, score, maxScore, weight, feedback })
+    });
+    toast(`Grade submitted! ${res.letterGrade} (${res.percentage?.toFixed(1)}%)`);
+    // Switch to grades view
+    document.querySelector('[data-tab=grades]').click();
+    document.getElementById('gStudentId').value = studentId;
+    document.getElementById('gCourseId').value  = courseId;
+    loadGrades();
+  } catch(e) { toast(e.message,'error'); }
+  finally { btn.disabled=false; btn.textContent='Submit Grade'; }
+}
+</script>
+</html>

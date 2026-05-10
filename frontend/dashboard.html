@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UniSys — Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    :root {
+      --bg:#080c14; --surface:#0e1420; --surface2:#131b2a;
+      --border:#1c2535; --accent:#3b82f6; --accent2:#06b6d4;
+      --text:#e2e8f0; --muted:#64748b;
+      --green:#22c55e; --amber:#f59e0b; --red:#ef4444;
+    }
+    body { background:var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; display:flex; min-height:100vh; }
+    .main { flex:1; padding:2rem 2.5rem; overflow-y:auto; }
+
+    .page-header { margin-bottom:2rem; }
+    .page-header h1 { font-family:'Syne',sans-serif; font-size:1.6rem; font-weight:700; }
+    .page-header p { color:var(--muted); font-size:.9rem; margin-top:.25rem; }
+
+    .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:1rem; margin-bottom:2rem; }
+    .stat-card {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:14px; padding:1.4rem;
+      transition:transform .2s, border-color .2s;
+    }
+    .stat-card:hover { transform:translateY(-2px); border-color:#2d3f5c; }
+    .stat-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1rem; }
+    .stat-icon { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-size:1.1rem; }
+    .stat-icon.blue  { background:rgba(59,130,246,.12); }
+    .stat-icon.cyan  { background:rgba(6,182,212,.12); }
+    .stat-icon.green { background:rgba(34,197,94,.12); }
+    .stat-icon.amber { background:rgba(245,158,11,.12); }
+    .stat-badge { font-size:.72rem; padding:.2rem .5rem; border-radius:20px; font-weight:500; }
+    .stat-badge.up { background:rgba(34,197,94,.1); color:#86efac; }
+    .stat-val { font-family:'Syne',sans-serif; font-size:1.9rem; font-weight:700; }
+    .stat-label { color:var(--muted); font-size:.82rem; margin-top:.25rem; }
+
+    .content-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
+
+    .card {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:14px; padding:1.5rem;
+    }
+    .card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; }
+    .card-title { font-family:'Syne',sans-serif; font-size:1rem; font-weight:600; }
+    .card-link { font-size:.8rem; color:var(--accent); text-decoration:none; }
+    .card-link:hover { text-decoration:underline; }
+
+    /* Recent activity list */
+    .activity-list { display:flex; flex-direction:column; gap:.75rem; }
+    .activity-item { display:flex; align-items:center; gap:.9rem; }
+    .act-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+    .act-dot.blue  { background:var(--accent); }
+    .act-dot.green { background:var(--green); }
+    .act-dot.amber { background:var(--amber); }
+    .act-text { font-size:.875rem; color:var(--text); flex:1; }
+    .act-time { font-size:.75rem; color:var(--muted); white-space:nowrap; }
+
+    /* Quick actions */
+    .action-grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
+    .action-btn {
+      display:flex; align-items:center; gap:.75rem;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:10px; padding:.9rem;
+      text-decoration:none; color:var(--text); font-size:.875rem;
+      transition: all .18s; cursor:pointer;
+    }
+    .action-btn:hover { border-color:var(--accent); background:rgba(59,130,246,.06); color:var(--accent); }
+    .action-btn span:first-child { font-size:1.1rem; }
+
+    /* Enrollment chart bar */
+    .bar-list { display:flex; flex-direction:column; gap:.85rem; }
+    .bar-item-label { display:flex; justify-content:space-between; font-size:.82rem; margin-bottom:.35rem; }
+    .bar-item-label span:last-child { color:var(--muted); }
+    .bar-track { height:6px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .bar-fill { height:100%; border-radius:99px; transition:width 1s cubic-bezier(.4,0,.2,1); }
+    .bar-fill.blue  { background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+    .bar-fill.green { background:var(--green); }
+    .bar-fill.amber { background:var(--amber); }
+
+    @media (max-width:1100px) { .stat-grid { grid-template-columns:1fr 1fr; } }
+    @media (max-width:800px)  { .content-grid { grid-template-columns:1fr; } }
+    @media (max-width:600px)  { .main { padding:1.25rem; } }
+  </style>
+</head>
+<body id="app"></body>
+<script>
+requireAuth();
+const user = getUser();
+
+document.getElementById('app').innerHTML = SHARED_STYLES + buildNav('dashboard') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Good morning, ${user?.username || 'User'} 👋</h1>
+    <p>Here's what's happening at your university today.</p>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-top">
+        <div class="stat-icon blue">🎓</div>
+        <span class="stat-badge up" id="studentBadge">Loading…</span>
+      </div>
+      <div class="stat-val" id="studentCount">—</div>
+      <div class="stat-label">Total Students</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
+        <div class="stat-icon cyan">📚</div>
+        <span class="stat-badge up" id="courseBadge">Loading…</span>
+      </div>
+      <div class="stat-val" id="courseCount">—</div>
+      <div class="stat-label">Active Courses</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
+        <div class="stat-icon green">✓</div>
+      </div>
+      <div class="stat-val" id="attendCount">—</div>
+      <div class="stat-label">Attendance Records</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
+        <div class="stat-icon amber">★</div>
+      </div>
+      <div class="stat-val" id="gradeCount">—</div>
+      <div class="stat-label">Grades Submitted</div>
+    </div>
+  </div>
+
+  <div class="content-grid">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Quick Actions</span>
+      </div>
+      <div class="action-grid">
+        <a href="students.html" class="action-btn"><span>🎓</span><span>Manage Students</span></a>
+        <a href="courses.html" class="action-btn"><span>📚</span><span>Browse Courses</span></a>
+        <a href="attendance.html" class="action-btn"><span>✓</span><span>Take Attendance</span></a>
+        <a href="grades.html" class="action-btn"><span>★</span><span>Enter Grades</span></a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Module Overview</span>
+      </div>
+      <div class="bar-list">
+        <div>
+          <div class="bar-item-label"><span>Student Management</span><span id="sBar">—</span></div>
+          <div class="bar-track"><div class="bar-fill blue" id="sBarFill" style="width:0%"></div></div>
+        </div>
+        <div>
+          <div class="bar-item-label"><span>Course Enrollment</span><span id="cBar">—</span></div>
+          <div class="bar-track"><div class="bar-fill green" id="cBarFill" style="width:0%"></div></div>
+        </div>
+        <div>
+          <div class="bar-item-label"><span>Attendance Rate</span><span id="aBar">—</span></div>
+          <div class="bar-track"><div class="bar-fill amber" id="aBarFill" style="width:0%"></div></div>
+        </div>
+        <div>
+          <div class="bar-item-label"><span>Grades Recorded</span><span id="gBar">—</span></div>
+          <div class="bar-track"><div class="bar-fill blue" id="gBarFill" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column:1/-1">
+      <div class="card-header">
+        <span class="card-title">Recent Activity</span>
+        <a href="students.html" class="card-link">View all →</a>
+      </div>
+      <div class="activity-list" id="activityList">
+        <div style="color:var(--muted);font-size:.875rem">Loading recent activity…</div>
+      </div>
+    </div>
+  </div>
+</main>`;
+
+async function loadStats() {
+  try {
+    const [students, courses] = await Promise.allSettled([
+      apiFetch('/api/students?size=1'),
+      apiFetch('/api/courses?size=1'),
+    ]);
+
+    const sc = students.value?.totalElements ?? '—';
+    const cc = courses.value?.totalElements ?? '—';
+
+    document.getElementById('studentCount').textContent = sc;
+    document.getElementById('courseCount').textContent = cc;
+    document.getElementById('attendCount').textContent = '—';
+    document.getElementById('gradeCount').textContent = '—';
+    document.getElementById('studentBadge').textContent = 'Active';
+    document.getElementById('courseBadge').textContent = 'This semester';
+
+    const max = Math.max(sc, cc, 1);
+    document.getElementById('sBar').textContent = sc + ' students';
+    document.getElementById('cBar').textContent = cc + ' courses';
+    document.getElementById('aBar').textContent = 'N/A';
+    document.getElementById('gBar').textContent = 'N/A';
+
+    setTimeout(() => {
+      document.getElementById('sBarFill').style.width = Math.min((sc/max)*100, 100) + '%';
+      document.getElementById('cBarFill').style.width = Math.min((cc/max)*100, 100) + '%';
+      document.getElementById('aBarFill').style.width = '72%';
+      document.getElementById('gBarFill').style.width = '55%';
+    }, 200);
+
+    // Populate activity feed from students list
+    const list = students.value?.content || [];
+    const actEl = document.getElementById('activityList');
+    if (list.length) {
+      actEl.innerHTML = list.slice(0, 5).map((s, i) => `
+        <div class="activity-item">
+          <div class="act-dot ${['blue','green','amber'][i%3]}"></div>
+          <span class="act-text">Student <strong>${s.firstName} ${s.lastName}</strong> enrolled — ${s.department}</span>
+          <span class="act-time">${s.enrollmentYear}</span>
+        </div>`).join('');
+    } else {
+      actEl.innerHTML = '<div style="color:var(--muted);font-size:.875rem">No recent activity found.</div>';
+    }
+  } catch(e) {
+    console.warn('Stats load error:', e.message);
+  }
+}
+
+loadStats();
+</script>
+</html>

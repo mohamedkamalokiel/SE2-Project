@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Students</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .id-badge{display:inline-flex;align-items:center;gap:.3rem;background:rgba(59,130,246,.12);
+      border:1px solid rgba(59,130,246,.25);border-radius:6px;padding:.18rem .55rem;
+      font-size:.72rem;font-weight:700;font-family:'Syne',sans-serif;color:#93c5fd;cursor:pointer;
+      transition:background .15s;user-select:all}
+    .id-badge:hover{background:rgba(59,130,246,.22)}
+    .id-badge .label{font-size:.65rem;color:var(--muted);font-weight:400;font-family:'DM Sans',sans-serif}
+    .id-hint{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:10px;
+      padding:.75rem 1.1rem;font-size:.82rem;color:#fcd34d;margin-bottom:1.25rem;line-height:1.6}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('ADMIN');
+document.getElementById('app').innerHTML = buildSidebar('admin-students') + `
+<main class="main">
+  <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem">
+    <div><h1>Students</h1><p>Add, edit and manage student records</p></div>
+    <button class="btn btn-primary" onclick="openModal()">+ Add Student</button>
+  </div>
+
+  <div class="id-hint">
+    💡 <strong>DB ID</strong> is the number you enter when submitting grades or marking attendance.
+    <strong>Student ID</strong> (STU-…) is the readable identifier shown on records.
+    Click any ID badge to copy it.
+  </div>
+
+  <div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:.6rem;background:var(--surface);border:1px solid var(--border);
+      border-radius:10px;padding:.6rem 1rem;flex:1;min-width:200px;max-width:400px">
+      <span style="color:var(--muted)">⌕</span>
+      <input type="text" id="searchInput" placeholder="Search by name, email or student ID…"
+        style="background:none;border:none;outline:none;color:var(--text);font-size:.875rem;width:100%;margin:0"/>
+    </div>
+    <select id="deptFilter" style="background:var(--surface);border:1px solid var(--border);
+      border-radius:10px;padding:.6rem 1rem;color:var(--text);font-size:.875rem;margin:0">
+      <option value="">All Departments</option>
+      <option>Computer Science</option><option>Engineering</option>
+      <option>Business</option><option>Medicine</option><option>Arts</option>
+    </select>
+  </div>
+
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:80px">DB ID</th>
+          <th>Student</th>
+          <th>Student ID</th>
+          <th>Department</th>
+          <th>Year</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:3rem">Loading…</td></tr>
+      </tbody>
+    </table>
+    <div style="display:flex;justify-content:space-between;align-items:center;
+      padding:1rem 1.25rem;border-top:1px solid var(--border);flex-wrap:wrap;gap:.5rem">
+      <span id="pageInfo" style="font-size:.8rem;color:var(--muted)">—</span>
+      <div id="pageBtns" style="display:flex;gap:.4rem"></div>
+    </div>
+  </div>
+</main>
+
+<!-- Add Student Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Add New Student</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group"><label>First Name *</label><input id="mFirst" placeholder="Ahmed" style="margin:0"/></div>
+      <div class="form-group"><label>Last Name *</label><input id="mLast" placeholder="Ashraf" style="margin:0"/></div>
+    </div>
+    <div class="form-group" style="margin-top:.9rem">
+      <label>Email *</label>
+      <input type="email" id="mEmail" placeholder="ahmed@helwan.edu" style="margin:0"/>
+    </div>
+    <div class="form-grid-2" style="margin-top:.9rem">
+      <div class="form-group"><label>Phone</label><input id="mPhone" placeholder="+20 100 000 0000" style="margin:0"/></div>
+      <div class="form-group"><label>Date of Birth</label><input type="date" id="mDob" style="margin:0"/></div>
+    </div>
+    <div class="form-grid-2" style="margin-top:.9rem">
+      <div class="form-group"><label>Department *</label>
+        <select id="mDept" style="margin:0">
+          <option value="">Select…</option>
+          <option>Computer Science</option><option>Engineering</option>
+          <option>Business</option><option>Medicine</option><option>Arts</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Enrollment Year *</label>
+        <input type="number" id="mYear" placeholder="2024" min="2000" max="2100" style="margin:0"/>
+      </div>
+    </div>
+    <div class="form-group" style="margin-top:.9rem"><label>Gender</label>
+      <select id="mGender" style="margin:0">
+        <option value="">Select…</option>
+        <option value="MALE">Male</option>
+        <option value="FEMALE">Female</option>
+        <option value="OTHER">Other</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveStudent()">Save Student</button>
+    </div>
+  </div>
+</div>`;
+
+let page = 0, searchTimer = null;
+
+function statusBadge(s) {
+  const m = { ACTIVE:'green', INACTIVE:'gray', GRADUATED:'blue', SUSPENDED:'red' };
+  return `<span class="badge badge-${m[s]||'gray'}">${s}</span>`;
+}
+
+function copyId(val) {
+  navigator.clipboard.writeText(String(val)).then(() => toast(`Copied: ${val}`));
+}
+
+function idBadge(label, val, color='') {
+  return `<span class="id-badge${color}" title="Click to copy" onclick="copyId('${val}')">
+    <span class="label">${label}</span>${val}
+  </span>`;
+}
+
+async function load(p = 0) {
+  page = p;
+  const q    = document.getElementById('searchInput').value.trim();
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Loading…</td></tr>';
+  try {
+    const url = q
+      ? `/api/students/search?query=${encodeURIComponent(q)}&page=${p}&size=10`
+      : `/api/students?page=${p}&size=10`;
+    const data = await apiFetch(url);
+    const rows = data.content || [];
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state">No students found.</div></td></tr>';
+    } else {
+      tbody.innerHTML = rows.map(s => `
+        <tr>
+          <td>${idBadge('DB #', s.id)}</td>
+          <td>
+            <div style="display:flex;align-items:center;gap:.75rem">
+              <div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#06b6d4);
+                display:grid;place-items:center;font-weight:700;font-size:.8rem;color:#fff;flex-shrink:0">
+                ${(s.firstName[0]+s.lastName[0]).toUpperCase()}
+              </div>
+              <div>
+                <div style="font-weight:500">${s.firstName} ${s.lastName}</div>
+                <div style="font-size:.73rem;color:var(--muted)">${s.email}</div>
+              </div>
+            </div>
+          </td>
+          <td>${idBadge('STU', s.studentId || '—')}</td>
+          <td>${s.department || '—'}</td>
+          <td>${s.enrollmentYear || '—'}</td>
+          <td>${statusBadge(s.status)}</td>
+          <td>
+            <div style="display:flex;gap:.4rem">
+              <button class="btn btn-danger btn-sm" onclick="removeStudent(${s.id}, '${s.firstName} ${s.lastName}')">Remove</button>
+            </div>
+          </td>
+        </tr>`).join('');
+    }
+    document.getElementById('pageInfo').textContent =
+      `Showing ${rows.length} of ${data.totalElements || 0} students`;
+    renderPages(data.totalPages || 1, p);
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#f87171;padding:2rem">Error: ${e.message}</td></tr>`;
+  }
+}
+
+function renderPages(total, cur) {
+  const el = document.getElementById('pageBtns');
+  let h = `<button class="btn btn-ghost btn-sm" ${cur===0?'disabled':''} onclick="load(${cur-1})">‹</button>`;
+  for (let i = 0; i < Math.min(total, 7); i++)
+    h += `<button class="btn btn-sm ${i===cur?'btn-primary':'btn-ghost'}" onclick="load(${i})">${i+1}</button>`;
+  h += `<button class="btn btn-ghost btn-sm" ${cur>=total-1?'disabled':''} onclick="load(${cur+1})">›</button>`;
+  el.innerHTML = h;
+}
+
+function openModal()  { document.getElementById('modal').classList.add('open'); }
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  ['mFirst','mLast','mEmail','mPhone'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('mDob').value = '';
+  document.getElementById('mDept').selectedIndex = 0;
+  document.getElementById('mGender').selectedIndex = 0;
+  document.getElementById('mYear').value = '';
+}
+
+async function saveStudent() {
+  const firstName     = document.getElementById('mFirst').value.trim();
+  const lastName      = document.getElementById('mLast').value.trim();
+  const email         = document.getElementById('mEmail').value.trim();
+  const phone         = document.getElementById('mPhone').value.trim();
+  const dateOfBirth   = document.getElementById('mDob').value || null;
+  const department    = document.getElementById('mDept').value;
+  const enrollmentYear= parseInt(document.getElementById('mYear').value) || new Date().getFullYear();
+  const gender        = document.getElementById('mGender').value || null;
+
+  if (!firstName || !lastName || !email || !department)
+    return toast('Please fill all required (*) fields.', 'error');
+
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const student = await apiFetch('/api/students', {
+      method: 'POST',
+      body: JSON.stringify({ firstName, lastName, email, phone, dateOfBirth, department, enrollmentYear, gender })
+    });
+    toast(`Student added! DB ID: ${student.id} · ${student.studentId}`);
+    closeModal();
+    load(page);
+  } catch(e) {
+    toast(e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save Student';
+  }
+}
+
+async function removeStudent(id, name) {
+  if (!confirm(`Remove student "${name}"?`)) return;
+  try {
+    await apiFetch(`/api/students/${id}`, { method: 'DELETE' });
+    toast('Student removed.');
+    load(page);
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+setTimeout(() => {
+  document.getElementById('searchInput').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => load(0), 400);
+  });
+  document.getElementById('deptFilter').addEventListener('change', () => load(0));
+}, 50);
+
+load();
+</script>
+</body>
+</html>

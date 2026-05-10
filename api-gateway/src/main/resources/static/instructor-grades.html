@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Submit Grades</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .grade-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:.75rem}
+    .letter-box{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:800}
+    .letter-A{background:rgba(34,197,94,.15);color:#86efac}
+    .letter-B{background:rgba(59,130,246,.15);color:#93c5fd}
+    .letter-C{background:rgba(245,158,11,.15);color:#fcd34d}
+    .letter-D{background:rgba(249,115,22,.15);color:#fdba74}
+    .letter-F{background:rgba(239,68,68,.15);color:#fca5a5}
+    .score-bar{height:5px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:.4rem}
+    .score-fill{height:100%;background:linear-gradient(90deg,#a78bfa,#7c3aed);border-radius:99px;transition:width .6s}
+    .guide-row{display:flex;align-items:center;justify-content:space-between;padding:.4rem .7rem;border-radius:7px;font-size:.8rem;margin-bottom:.25rem}
+    .guide-row:hover{background:var(--surface2)}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('INSTRUCTOR');
+const user = getUser();
+const params = new URLSearchParams(location.search);
+
+document.getElementById('app').innerHTML = buildSidebar('instructor-grades') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Submit Grades</h1>
+    <p>Enter assessment grades for your students</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:360px 1fr;gap:1.5rem;align-items:start">
+    <!-- Form -->
+    <div class="card">
+      <div class="card-title">✏️ Grade Entry</div>
+
+      <label>Course ID</label>
+      <input type="number" id="gCourseId" placeholder="Course database ID" style="margin:0 0 .9rem"/>
+
+      <label>Course Code</label>
+      <input type="text" id="gCourseCode" placeholder="CS-101" style="margin:0 0 .9rem"/>
+
+      <label>Student ID</label>
+      <input type="number" id="gStudentId" placeholder="Student database ID" style="margin:0 0 .9rem"/>
+
+      <label>Student Name</label>
+      <input type="text" id="gStudentName" placeholder="Full name" style="margin:0 0 .9rem"/>
+
+      <label>Assessment Type</label>
+      <select id="gType" style="margin:0 0 .9rem">
+        <option value="QUIZ">Quiz</option>
+        <option value="MIDTERM">Midterm</option>
+        <option value="FINAL_EXAM">Final Exam</option>
+        <option value="ASSIGNMENT">Assignment</option>
+        <option value="PROJECT">Project</option>
+        <option value="LAB">Lab</option>
+        <option value="PARTICIPATION">Participation</option>
+      </select>
+
+      <label>Assessment Name</label>
+      <input type="text" id="gAssessName" placeholder="e.g. Midterm Exam — Week 8" style="margin:0 0 .9rem"/>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+        <div><label>Score</label><input type="number" id="gScore" placeholder="85" min="0" style="margin:0"/></div>
+        <div><label>Max Score</label><input type="number" id="gMax" placeholder="100" min="1" style="margin:0"/></div>
+      </div>
+
+      <div style="margin-top:.9rem">
+        <label>Weight (%)</label>
+        <input type="number" id="gWeight" placeholder="25" min="0" max="100" style="margin:0 0 .9rem"/>
+      </div>
+
+      <label>Feedback (optional)</label>
+      <input type="text" id="gFeedback" placeholder="Good work on section 3…" style="margin:0 0 .9rem"/>
+
+      <div id="gradePreview" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.75rem;margin-bottom:.9rem;font-size:.875rem"></div>
+
+      <button class="btn btn-primary" style="width:100%" id="submitBtn" onclick="submitGrade()">Submit Grade</button>
+    </div>
+
+    <!-- Right column -->
+    <div style="display:flex;flex-direction:column;gap:1.5rem">
+      <!-- Submitted grades for this course -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">
+          <span class="card-title" style="margin:0">Grades for Course</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadCourseGrades()">Refresh</button>
+        </div>
+        <div id="gradesPanel"><div style="color:var(--muted);font-size:.875rem">Submit a grade or enter a Course ID and click Refresh.</div></div>
+      </div>
+
+      <!-- Grading guide -->
+      <div class="card">
+        <div class="card-title">📊 Grading Scale</div>
+        ${[['A','≥93%','4.0'],['A-','≥90%','3.7'],['B+','≥87%','3.3'],['B','≥83%','3.0'],['B-','≥80%','2.7'],
+           ['C+','≥77%','2.3'],['C','≥73%','2.0'],['C-','≥70%','1.7'],['D','≥60%','1.0'],['F','<60%','0.0']]
+          .map(([l,r,p])=>`<div class="guide-row"><strong>${l}</strong><span style="color:var(--muted)">${r}</span><span style="color:var(--accent)">${p} pts</span></div>`).join('')}
+      </div>
+    </div>
+  </div>
+</main>`;
+
+// Pre-fill from URL params
+if (params.get('courseId'))   document.getElementById('gCourseId').value   = params.get('courseId');
+if (params.get('courseCode')) document.getElementById('gCourseCode').value = params.get('courseCode');
+
+// Live grade preview
+['gScore','gMax'].forEach(id => document.getElementById(id).addEventListener('input', updatePreview));
+
+function updatePreview() {
+  const score = parseFloat(document.getElementById('gScore').value) || 0;
+  const max   = parseFloat(document.getElementById('gMax').value)   || 0;
+  if (!max) { document.getElementById('gradePreview').style.display='none'; return; }
+  const pct    = (score / max) * 100;
+  const letter = toLetter(pct);
+  document.getElementById('gradePreview').style.display='';
+  document.getElementById('gradePreview').innerHTML = `
+    <div style="display:flex;align-items:center;gap:.75rem">
+      <div class="letter-box ${letterClass(letter)}">${letter}</div>
+      <div>
+        <div style="font-weight:600">${pct.toFixed(1)}%</div>
+        <div style="color:var(--muted);font-size:.78rem">Grade Points: ${toPoints(letter)}</div>
+        <div class="score-bar"><div class="score-fill" style="width:${pct}%"></div></div>
+      </div>
+    </div>`;
+}
+
+function toLetter(p){
+  if(p>=93)return'A';if(p>=90)return'A-';if(p>=87)return'B+';if(p>=83)return'B';if(p>=80)return'B-';
+  if(p>=77)return'C+';if(p>=73)return'C';if(p>=70)return'C-';if(p>=67)return'D+';if(p>=60)return'D';return'F';
+}
+function toPoints(l){return{A:4.0,'A-':3.7,'B+':3.3,B:3.0,'B-':2.7,'C+':2.3,C:2.0,'C-':1.7,'D+':1.3,D:1.0,F:0.0}[l]??0;}
+function letterClass(l){return{A:'letter-A','A-':'letter-A',B:'letter-B','B+':'letter-B','B-':'letter-B',C:'letter-C','C+':'letter-C','C-':'letter-C',D:'letter-D','D+':'letter-D',F:'letter-F'}[l]||'letter-F';}
+
+async function submitGrade() {
+  const studentId      = parseInt(document.getElementById('gStudentId').value);
+  const studentName    = document.getElementById('gStudentName').value.trim();
+  const courseId       = parseInt(document.getElementById('gCourseId').value);
+  const courseCode     = document.getElementById('gCourseCode').value.trim();
+  const assessmentType = document.getElementById('gType').value;
+  const assessmentName = document.getElementById('gAssessName').value.trim();
+  const score          = parseFloat(document.getElementById('gScore').value);
+  const maxScore       = parseFloat(document.getElementById('gMax').value);
+  const weight         = parseFloat(document.getElementById('gWeight').value);
+  const feedback       = document.getElementById('gFeedback').value.trim();
+
+  if (!studentId||!studentName||!courseId||!courseCode||!assessmentName||isNaN(score)||isNaN(maxScore)||isNaN(weight))
+    return toast('Fill all required fields.','error');
+  if (score > maxScore) return toast('Score cannot exceed max score.','error');
+  if (weight < 0||weight > 100) return toast('Weight must be 0–100.','error');
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled=true; btn.textContent='Submitting…';
+  try {
+    const res = await apiFetch('/api/grades',{
+      method:'POST',
+      body:JSON.stringify({studentId,studentName,courseId,courseCode,assessmentType,assessmentName,score,maxScore,weight,feedback})
+    });
+    toast(`Grade submitted! ${res.letterGrade} (${res.percentage?.toFixed(1)}%)`);
+    loadCourseGrades();
+  } catch(e) { toast(e.message,'error'); }
+  finally { btn.disabled=false; btn.textContent='Submit Grade'; }
+}
+
+async function loadCourseGrades() {
+  const courseId = parseInt(document.getElementById('gCourseId').value);
+  if (!courseId) return toast('Enter a Course ID first.','error');
+  const panel = document.getElementById('gradesPanel');
+  panel.innerHTML = '<div style="color:var(--muted)">Loading…</div>';
+  try {
+    const grades = await apiFetch(`/api/grades/course/${courseId}`);
+    if (!grades.length) { panel.innerHTML='<div style="color:var(--muted)">No grades submitted for this course yet.</div>'; return; }
+    panel.innerHTML = grades.map(g=>`
+      <div class="grade-card">
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <div class="letter-box ${letterClass(g.letterGrade)}">${g.letterGrade||'?'}</div>
+          <div style="flex:1">
+            <div style="font-weight:500;font-size:.875rem">${g.studentName} — ${g.assessmentName}</div>
+            <div style="font-size:.75rem;color:var(--muted)">${g.assessmentType} · Weight: ${g.weight}%</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-family:'Syne',sans-serif;font-weight:700">${g.score}/${g.maxScore}</div>
+            <div style="font-size:.75rem;color:var(--muted)">${g.percentage?.toFixed(1)}%</div>
+          </div>
+        </div>
+        <div class="score-bar"><div class="score-fill" style="width:${g.percentage||0}%"></div></div>
+      </div>`).join('');
+  } catch(e) { panel.innerHTML=`<div style="color:#f87171">${e.message}</div>`; }
+}
+
+if (params.get('courseId')) setTimeout(loadCourseGrades, 200);
+</script>
+</body>
+</html>

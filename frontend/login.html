@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Login</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{--bg:#080c14;--surface:#0e1420;--border:#1c2535;--accent:#3b82f6;--accent2:#06b6d4;--text:#e2e8f0;--muted:#64748b}
+    body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+    .hero{position:relative;display:flex;flex-direction:column;justify-content:center;padding:4rem;overflow:hidden;background:linear-gradient(135deg,#080c14,#0d1829)}
+    .hero::before{content:'';position:absolute;width:600px;height:600px;border-radius:50%;background:radial-gradient(circle,rgba(59,130,246,.18),transparent 70%);top:-150px;left:-150px;animation:pulse 6s ease-in-out infinite}
+    .grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(59,130,246,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.04) 1px,transparent 1px);background-size:48px 48px}
+    @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+    .hero-content{position:relative;z-index:1}
+    .logo{display:flex;align-items:center;gap:.75rem;margin-bottom:3rem}
+    .logo-icon{width:44px;height:44px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:12px;display:grid;place-items:center;font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;color:#fff}
+    .logo-text{font-family:'Syne',sans-serif;font-weight:700;font-size:1.2rem}
+    .hero h1{font-family:'Syne',sans-serif;font-size:clamp(2rem,3.5vw,3rem);font-weight:800;line-height:1.15;margin-bottom:1.25rem}
+    .hero h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .hero p{color:var(--muted);font-size:1rem;line-height:1.7;max-width:400px}
+    .roles-preview{display:flex;gap:.75rem;margin-top:2.5rem;flex-wrap:wrap}
+    .role-chip{padding:.4rem .9rem;border-radius:20px;font-size:.8rem;font-weight:600;border:1px solid}
+    .role-chip.admin{background:rgba(59,130,246,.1);color:#93c5fd;border-color:rgba(59,130,246,.3)}
+    .role-chip.instructor{background:rgba(167,139,250,.1);color:#c4b5fd;border-color:rgba(167,139,250,.3)}
+    .role-chip.student{background:rgba(34,197,94,.1);color:#86efac;border-color:rgba(34,197,94,.3)}
+    .form-panel{display:flex;align-items:center;justify-content:center;padding:3rem 4rem;background:var(--surface)}
+    .form-box{width:100%;max-width:400px}
+    .form-box h2{font-family:'Syne',sans-serif;font-size:1.7rem;font-weight:700;margin-bottom:.4rem}
+    .subtitle{color:var(--muted);font-size:.9rem;margin-bottom:2rem}
+    .form-group{margin-bottom:1.1rem}
+    label{display:block;font-size:.75rem;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.45rem}
+    input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:.8rem 1rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.9rem;outline:none;transition:border-color .2s}
+    input:focus{border-color:var(--accent)}
+    input::placeholder{color:var(--muted)}
+    .btn{width:100%;padding:.9rem;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;border-radius:10px;font-family:'Syne',sans-serif;font-weight:600;font-size:1rem;cursor:pointer;margin-top:.5rem;transition:opacity .2s}
+    .btn:hover{opacity:.9}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn .spinner{display:none;width:18px;height:18px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;margin:0 auto}
+    .btn.loading .btn-text{display:none}
+    .btn.loading .spinner{display:block}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .alert{padding:.75rem 1rem;border-radius:8px;font-size:.875rem;margin-bottom:1rem;display:none}
+    .alert.error{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#fca5a5}
+    .alert.success{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);color:#86efac}
+    .alert.show{display:block;animation:fadeIn .3s ease}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+    .link-row{text-align:center;font-size:.875rem;color:var(--muted);margin-top:1.25rem}
+    .link-row a{color:var(--accent);text-decoration:none;font-weight:500}
+    @media(max-width:768px){body{grid-template-columns:1fr}.hero{display:none}.form-panel{padding:2rem 1.5rem}}
+  </style>
+</head>
+<body>
+<section class="hero">
+  <div class="grid-bg"></div>
+  <div class="hero-content">
+    <div class="logo"><div class="logo-icon">U</div><span class="logo-text">UniSys</span></div>
+    <h1>Smart University<br/><span>Management System</span></h1>
+    <p>A role-based platform for admins, instructors, and students — each with their own personalised workspace.</p>
+    <div class="roles-preview">
+      <span class="role-chip admin">⚙ Admin</span>
+      <span class="role-chip instructor">🏫 Instructor</span>
+      <span class="role-chip student">🎓 Student</span>
+    </div>
+  </div>
+</section>
+<section class="form-panel">
+  <div class="form-box">
+    <h2>Welcome back</h2>
+    <p class="subtitle">Sign in to access your dashboard</p>
+    <div id="alert" class="alert"></div>
+    <form id="loginForm" novalidate>
+      <div class="form-group"><label>Username</label><input type="text" id="username" placeholder="Enter your username" autocomplete="username"/></div>
+      <div class="form-group"><label>Password</label><input type="password" id="password" placeholder="••••••••" autocomplete="current-password"/></div>
+      <button type="submit" class="btn" id="loginBtn">
+        <span class="btn-text">Sign In</span><div class="spinner"></div>
+      </button>
+    </form>
+    <div class="link-row">Don't have an account? <a href="register.html">Register</a></div>
+  </div>
+</section>
+<script>
+  // Redirect if already logged in
+  const existing = localStorage.getItem('token');
+  if (existing) {
+    const u = JSON.parse(localStorage.getItem('user') || '{}');
+    const r = u.role || '';
+    if (r==='ADMIN') window.location.href='admin-dashboard.html';
+    else if (r==='INSTRUCTOR') window.location.href='instructor-dashboard.html';
+    else if (r==='STUDENT') window.location.href='student-dashboard.html';
+  }
+
+  function showAlert(msg, type='error') {
+    const el = document.getElementById('alert');
+    el.textContent = msg; el.className = `alert ${type} show`;
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) return showAlert('Please fill in all fields.');
+    const btn = document.getElementById('loginBtn');
+    btn.classList.add('loading'); btn.disabled = true;
+    try {
+      const res = await fetch('/api/auth/login', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({username, password})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Login failed');
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify({username:data.username, role:data.role, email:data.email}));
+      showAlert('Login successful! Redirecting…','success');
+      setTimeout(() => {
+        if (data.role==='ADMIN')      window.location.href='admin-dashboard.html';
+        else if (data.role==='INSTRUCTOR') window.location.href='instructor-dashboard.html';
+        else window.location.href='student-dashboard.html';
+      }, 700);
+    } catch(err) {
+      showAlert(err.message);
+    } finally {
+      btn.classList.remove('loading'); btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

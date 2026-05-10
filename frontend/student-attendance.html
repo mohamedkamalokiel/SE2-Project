@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — My Attendance</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .summary-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.25rem;margin-bottom:1rem}
+    .summary-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem}
+    .summary-course{font-family:'Syne',sans-serif;font-size:1rem;font-weight:700}
+    .pct-ring{position:relative;width:64px;height:64px;flex-shrink:0}
+    .pct-ring svg{transform:rotate(-90deg)}
+    .pct-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700}
+    .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-bottom:.75rem}
+    .stat-mini{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.5rem;text-align:center}
+    .stat-mini-val{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700}
+    .stat-mini-label{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-top:.1rem}
+    .record-item{display:flex;justify-content:space-between;align-items:center;padding:.55rem .75rem;border-radius:7px;font-size:.82rem;margin-bottom:.3rem}
+    .record-item:hover{background:var(--surface2)}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('STUDENT');
+
+document.getElementById('app').innerHTML = buildSidebar('student-attendance') + `
+<main class="main">
+  <div class="page-header">
+    <h1>My Attendance</h1>
+    <p>View your attendance record per course</p>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem">
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end">
+      <div style="flex:1;min-width:140px">
+        <label>Your Student DB ID</label>
+        <input type="number" id="myId" placeholder="e.g. 1" style="margin:0"/>
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label>Course ID (optional — leave blank for all)</label>
+        <input type="number" id="myCourseId" placeholder="e.g. 3" style="margin:0"/>
+      </div>
+      <button class="btn btn-primary" onclick="loadAttendance()">Load</button>
+    </div>
+  </div>
+
+  <div id="attendancePanel">
+    <div class="empty-state" style="padding:4rem">
+      <div style="font-size:2rem;margin-bottom:.75rem">✓</div>
+      Enter your Student ID to view attendance.
+    </div>
+  </div>
+</main>`;
+
+const saved = sessionStorage.getItem('myStudentId');
+if (saved) { document.getElementById('myId').value = saved; setTimeout(loadAttendance, 100); }
+
+function pctColor(pct) {
+  if (pct >= 80) return '#22c55e';
+  if (pct >= 60) return '#f59e0b';
+  return '#ef4444';
+}
+
+function statusColor(s) {
+  return {PRESENT:'green',ABSENT:'red',LATE:'amber',EXCUSED:'purple'}[s] || 'gray';
+}
+
+async function loadAttendance() {
+  const studentId = parseInt(document.getElementById('myId').value);
+  const courseId  = parseInt(document.getElementById('myCourseId').value) || null;
+  if (!studentId) return toast('Enter your student ID.', 'error');
+  sessionStorage.setItem('myStudentId', studentId);
+
+  const panel = document.getElementById('attendancePanel');
+  panel.innerHTML = '<div style="color:var(--muted);padding:2rem">Loading…</div>';
+
+  try {
+    if (courseId) {
+      // Single course summary
+      const [summary, records] = await Promise.all([
+        apiFetch(`/api/attendance/summary/student/${studentId}/course/${courseId}`),
+        apiFetch(`/api/attendance/student/${studentId}/course/${courseId}`)
+      ]);
+      panel.innerHTML = renderSummaryCard(summary, records);
+    } else {
+      // Load enrollments to get course IDs, then load each
+      const enrollments = await apiFetch(`/api/courses/enrollments/student/${studentId}`);
+      const active = (enrollments || []).filter(e => e.status === 'ENROLLED');
+      if (!active.length) {
+        panel.innerHTML = '<div class="empty-state">You are not enrolled in any courses.</div>';
+        return;
+      }
+      const results = await Promise.allSettled(
+        active.map(e => Promise.all([
+          apiFetch(`/api/attendance/summary/student/${studentId}/course/${e.id}`),
+          apiFetch(`/api/attendance/student/${studentId}/course/${e.id}`)
+        ]))
+      );
+      const cards = results
+        .filter(r => r.status === 'fulfilled')
+        .map(r => renderSummaryCard(r.value[0], r.value[1]))
+        .join('');
+      panel.innerHTML = cards || '<div class="empty-state">No attendance records found yet.</div>';
+    }
+  } catch(e) {
+    panel.innerHTML = `<div class="empty-state" style="color:#f87171">Error: ${e.message}</div>`;
+  }
+}
+
+function renderSummaryCard(summary, records) {
+  const pct    = summary.attendancePercentage || 0;
+  const color  = pctColor(pct);
+  const radius = 28;
+  const circumference = 2 * Math.PI * radius;
+  const dashArray = `${(pct / 100) * circumference} ${circumference}`;
+
+  return `
+    <div class="summary-card">
+      <div class="summary-top">
+        <div>
+          <div class="summary-course">${summary.courseCode}</div>
+          <div style="font-size:.8rem;color:var(--muted);margin-top:.2rem">${summary.studentName} · ${summary.totalSessions} sessions</div>
+        </div>
+        <div class="pct-ring">
+          <svg width="64" height="64" viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="${radius}" fill="none" stroke="var(--border)" stroke-width="5"/>
+            <circle cx="32" cy="32" r="${radius}" fill="none" stroke="${color}" stroke-width="5"
+              stroke-dasharray="${dashArray}" stroke-linecap="round"/>
+          </svg>
+          <div class="pct-text" style="color:${color}">${pct.toFixed(0)}%</div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-mini"><div class="stat-mini-val" style="color:#86efac">${summary.present}</div><div class="stat-mini-label">Present</div></div>
+        <div class="stat-mini"><div class="stat-mini-val" style="color:#fca5a5">${summary.absent}</div><div class="stat-mini-label">Absent</div></div>
+        <div class="stat-mini"><div class="stat-mini-val" style="color:#fcd34d">${summary.late}</div><div class="stat-mini-label">Late</div></div>
+        <div class="stat-mini"><div class="stat-mini-val" style="color:#c4b5fd">${summary.excused}</div><div class="stat-mini-label">Excused</div></div>
+      </div>
+
+      ${pct < 75 ? `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:.6rem .9rem;font-size:.8rem;color:#fca5a5;margin-bottom:.75rem">
+        ⚠ Your attendance is below 75%. Please contact your instructor.
+      </div>` : ''}
+
+      <div style="max-height:220px;overflow-y:auto">
+        ${(records||[]).slice(0,20).map(r=>`
+          <div class="record-item">
+            <span style="color:var(--muted)">${r.sessionDate}</span>
+            <span class="badge badge-${statusColor(r.status)}">${r.status}</span>
+          </div>`).join('')}
+        ${records.length > 20 ? `<div style="text-align:center;font-size:.78rem;color:var(--muted);padding:.5rem">… and ${records.length-20} more sessions</div>` : ''}
+      </div>
+    </div>`;
+}
+</script>
+</body>
+</html>

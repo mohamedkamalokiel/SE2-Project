@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Mark Attendance</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .status-pill{padding:.35rem .8rem;border-radius:20px;font-size:.78rem;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .15s;background:none;font-family:'DM Sans',sans-serif}
+    .pill-PRESENT{background:rgba(34,197,94,.1);color:#86efac;border-color:rgba(34,197,94,.2)}
+    .pill-ABSENT{background:rgba(239,68,68,.1);color:#fca5a5;border-color:rgba(239,68,68,.2)}
+    .pill-LATE{background:rgba(245,158,11,.1);color:#fcd34d;border-color:rgba(245,158,11,.2)}
+    .pill-EXCUSED{background:rgba(167,139,250,.1);color:#c4b5fd;border-color:rgba(167,139,250,.2)}
+    .pill-PRESENT.selected{background:rgba(34,197,94,.28);border-color:#22c55e}
+    .pill-ABSENT.selected{background:rgba(239,68,68,.28);border-color:#ef4444}
+    .pill-LATE.selected{background:rgba(245,158,11,.28);border-color:#f59e0b}
+    .pill-EXCUSED.selected{background:rgba(167,139,250,.28);border-color:#a78bfa}
+    .bulk-row{display:flex;align-items:center;gap:.75rem;padding:.65rem;background:var(--surface2);border:1px solid var(--border);border-radius:9px;margin-bottom:.5rem}
+    .status-select{background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:.35rem .6rem;color:var(--text);font-size:.8rem;font-family:'DM Sans',sans-serif;cursor:pointer;outline:none;margin:0}
+    .status-select.PRESENT{border-color:rgba(34,197,94,.4);color:#86efac}
+    .status-select.ABSENT{border-color:rgba(239,68,68,.4);color:#fca5a5}
+    .status-select.LATE{border-color:rgba(245,158,11,.4);color:#fcd34d}
+    .status-select.EXCUSED{border-color:rgba(167,139,250,.4);color:#c4b5fd}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('INSTRUCTOR');
+const user = getUser();
+const params = new URLSearchParams(location.search);
+
+document.getElementById('app').innerHTML = buildSidebar('instructor-attendance') + `
+<main class="main">
+  <div class="page-header">
+    <h1>Mark Attendance</h1>
+    <p>Record attendance for your class sessions</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:320px 1fr;gap:1.5rem;align-items:start">
+
+    <!-- Left: single mark form -->
+    <div style="display:flex;flex-direction:column;gap:1.25rem">
+      <div class="card">
+        <div class="card-title">✓ Mark Single Student</div>
+        <label>Course ID</label>
+        <input type="number" id="sCourseId" placeholder="Course database ID" style="margin:0 0 .9rem"/>
+        <label>Course Code</label>
+        <input type="text" id="sCourseCode" placeholder="CS-101" style="margin:0 0 .9rem"/>
+        <label>Student ID</label>
+        <input type="number" id="sStudentId" placeholder="Student database ID" style="margin:0 0 .9rem"/>
+        <label>Student Name</label>
+        <input type="text" id="sStudentName" placeholder="Full name" style="margin:0 0 .9rem"/>
+        <label>Session Date</label>
+        <input type="date" id="sDate" style="margin:0 0 .9rem"/>
+        <label>Status</label>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.9rem" id="singlePills">
+          <button class="status-pill pill-PRESENT selected" data-s="PRESENT">✓ Present</button>
+          <button class="status-pill pill-ABSENT" data-s="ABSENT">✗ Absent</button>
+          <button class="status-pill pill-LATE" data-s="LATE">⏱ Late</button>
+          <button class="status-pill pill-EXCUSED" data-s="EXCUSED">📋 Excused</button>
+        </div>
+        <input type="hidden" id="sStatus" value="PRESENT"/>
+        <label>Notes (optional)</label>
+        <input type="text" id="sNotes" placeholder="Any notes…" style="margin:0 0 .9rem"/>
+        <button class="btn btn-primary" style="width:100%" onclick="markSingle()">Mark Attendance</button>
+      </div>
+    </div>
+
+    <!-- Right: bulk mark -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap;gap:.5rem">
+        <span class="card-title" style="margin:0">📋 Bulk Class Attendance</span>
+        <div style="display:flex;gap:.4rem">
+          <button class="btn btn-ghost btn-sm" onclick="loadRoster()">Load from Enrollments</button>
+          <button class="btn btn-ghost btn-sm" onclick="setAll('PRESENT')">All Present</button>
+          <button class="btn btn-ghost btn-sm" onclick="setAll('ABSENT')">All Absent</button>
+          <button class="btn btn-primary btn-sm" onclick="submitBulk()">Submit All</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap">
+        <div style="flex:1;min-width:120px"><label>Course ID</label><input type="number" id="bCourseId" placeholder="Course ID" style="margin:0"/></div>
+        <div style="flex:1;min-width:120px"><label>Course Code</label><input type="text" id="bCourseCode" placeholder="CS-101" style="margin:0"/></div>
+        <div style="flex:1;min-width:140px"><label>Session Date</label><input type="date" id="bDate" style="margin:0"/></div>
+      </div>
+
+      <div id="bulkList">
+        <div style="color:var(--muted);font-size:.875rem">Click "Load from Enrollments" to auto-populate enrolled students, or add rows manually.</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" style="width:100%;margin-top:.75rem" onclick="addRow()">+ Add Row Manually</button>
+    </div>
+  </div>
+</main>`;
+
+// Pre-fill from URL params
+if (params.get('courseId'))   { document.getElementById('sCourseId').value = document.getElementById('bCourseId').value = params.get('courseId'); }
+if (params.get('courseCode')) { document.getElementById('sCourseCode').value = document.getElementById('bCourseCode').value = params.get('courseCode'); }
+document.getElementById('sDate').value = new Date().toISOString().split('T')[0];
+document.getElementById('bDate').value = new Date().toISOString().split('T')[0];
+
+// Status pills
+document.getElementById('singlePills').addEventListener('click', e => {
+  const pill = e.target.closest('.status-pill');
+  if (!pill) return;
+  document.querySelectorAll('#singlePills .status-pill').forEach(p => p.classList.remove('selected'));
+  pill.classList.add('selected');
+  document.getElementById('sStatus').value = pill.dataset.s;
+});
+
+// ── Single mark ────────────────────────────────────────────────────────────────
+async function markSingle() {
+  const courseId   = parseInt(document.getElementById('sCourseId').value);
+  const courseCode = document.getElementById('sCourseCode').value.trim();
+  const studentId  = parseInt(document.getElementById('sStudentId').value);
+  const studentName= document.getElementById('sStudentName').value.trim();
+  const sessionDate= document.getElementById('sDate').value;
+  const status     = document.getElementById('sStatus').value;
+  const notes      = document.getElementById('sNotes').value.trim();
+  if (!courseId||!courseCode||!studentId||!studentName||!sessionDate)
+    return toast('Fill all required fields.','error');
+  try {
+    await apiFetch('/api/attendance',{method:'POST',body:JSON.stringify({courseId,courseCode,studentId,studentName,sessionDate,status,notes})});
+    toast(`Marked ${status} for ${studentName}!`);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ── Bulk mark ─────────────────────────────────────────────────────────────────
+let bulkRows = [];
+
+async function loadRoster() {
+  const courseId = parseInt(document.getElementById('bCourseId').value);
+  if (!courseId) return toast('Enter Course ID first.','error');
+  try {
+    const enrollments = await apiFetch(`/api/courses/${courseId}/enrollments`);
+    const active = (enrollments||[]).filter(e => e.status === 'ENROLLED');
+    if (!active.length) return toast('No enrolled students found.','error');
+    bulkRows = active.map(e => ({ studentId: e.studentId, studentName: e.studentName, status:'PRESENT', notes:'' }));
+    renderBulk();
+    toast(`Loaded ${bulkRows.length} students!`);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+function addRow() {
+  bulkRows.push({ studentId:'', studentName:'', status:'PRESENT', notes:'' });
+  renderBulk();
+}
+
+function renderBulk() {
+  const el = document.getElementById('bulkList');
+  if (!bulkRows.length) { el.innerHTML='<div style="color:var(--muted);font-size:.875rem">No rows yet.</div>'; return; }
+  el.innerHTML = bulkRows.map((r,i)=>`
+    <div class="bulk-row">
+      <span style="color:var(--muted);font-size:.75rem;width:18px">${i+1}</span>
+      <input type="number" value="${r.studentId}" placeholder="Student ID"
+        oninput="bulkRows[${i}].studentId=this.value"
+        style="margin:0;width:110px;padding:.4rem .6rem;font-size:.8rem;flex-shrink:0"/>
+      <input type="text" value="${r.studentName}" placeholder="Student Name"
+        oninput="bulkRows[${i}].studentName=this.value"
+        style="margin:0;flex:1;padding:.4rem .6rem;font-size:.8rem"/>
+      <select class="status-select ${r.status}" onchange="bulkRows[${i}].status=this.value;this.className='status-select '+this.value">
+        <option value="PRESENT" ${r.status==='PRESENT'?'selected':''}>Present</option>
+        <option value="ABSENT"  ${r.status==='ABSENT' ?'selected':''}>Absent</option>
+        <option value="LATE"    ${r.status==='LATE'   ?'selected':''}>Late</option>
+        <option value="EXCUSED" ${r.status==='EXCUSED'?'selected':''}>Excused</option>
+      </select>
+      <input type="text" value="${r.notes}" placeholder="Notes"
+        oninput="bulkRows[${i}].notes=this.value"
+        style="margin:0;width:110px;padding:.4rem .6rem;font-size:.8rem;flex-shrink:0"/>
+      <button onclick="bulkRows.splice(${i},1);renderBulk()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;padding:0 .25rem">✕</button>
+    </div>`).join('');
+}
+
+function setAll(status) {
+  bulkRows.forEach(r => r.status = status);
+  renderBulk();
+}
+
+async function submitBulk() {
+  const courseId   = parseInt(document.getElementById('bCourseId').value);
+  const courseCode = document.getElementById('bCourseCode').value.trim();
+  const sessionDate= document.getElementById('bDate').value;
+  if (!courseId||!courseCode||!sessionDate||!bulkRows.length)
+    return toast('Fill course info and add students.','error');
+  const entries = bulkRows
+    .filter(r => r.studentId && r.studentName)
+    .map(r => ({studentId:parseInt(r.studentId), studentName:r.studentName, status:r.status, notes:r.notes}));
+  if (!entries.length) return toast('No valid rows to submit.','error');
+  try {
+    await apiFetch('/api/attendance/bulk',{method:'POST',body:JSON.stringify({courseId,courseCode,sessionDate,entries})});
+    toast(`Submitted attendance for ${entries.length} students!`);
+    bulkRows = [];
+    renderBulk();
+  } catch(e) { toast(e.message,'error'); }
+}
+
+if (params.get('courseId')) setTimeout(loadRoster, 300);
+</script>
+</body>
+</html>

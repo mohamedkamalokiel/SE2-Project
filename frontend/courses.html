@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UniSys — Courses</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    :root {
+      --bg:#080c14; --surface:#0e1420; --surface2:#131b2a;
+      --border:#1c2535; --accent:#3b82f6; --accent2:#06b6d4;
+      --text:#e2e8f0; --muted:#64748b;
+      --green:#22c55e; --red:#ef4444; --amber:#f59e0b;
+    }
+    body { background:var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; display:flex; min-height:100vh; }
+    .main { flex:1; padding:2rem 2.5rem; overflow-y:auto; }
+
+    .page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem; flex-wrap:wrap; gap:1rem; }
+    .page-header h1 { font-family:'Syne',sans-serif; font-size:1.6rem; font-weight:700; }
+    .page-header p { color:var(--muted); font-size:.875rem; margin-top:.2rem; }
+
+    .toolbar { display:flex; gap:.75rem; align-items:center; margin-bottom:1.5rem; flex-wrap:wrap; }
+    .search-box {
+      display:flex; align-items:center; gap:.6rem;
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:10px; padding:.6rem 1rem;
+      flex:1; min-width:200px; max-width:360px;
+      transition:border-color .2s;
+    }
+    .search-box:focus-within { border-color:var(--accent); }
+    .search-box input { background:none; border:none; outline:none; color:var(--text); font-family:'DM Sans',sans-serif; font-size:.9rem; width:100%; }
+    .search-box input::placeholder { color:var(--muted); }
+
+    .btn { padding:.6rem 1.1rem; border-radius:9px; font-family:'Syne',sans-serif; font-weight:600; font-size:.85rem; cursor:pointer; border:none; transition:all .18s; }
+    .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+    .btn-primary:hover { opacity:.9; }
+    .btn-ghost { background:var(--surface); border:1px solid var(--border); color:var(--text); }
+    .btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+    .btn-danger { background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.2); color:#f87171; }
+    .btn-danger:hover { background:rgba(239,68,68,.2); }
+    .btn-sm { padding:.4rem .8rem; font-size:.78rem; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+
+    /* Course card grid */
+    .courses-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:1.25rem; }
+    .course-card {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:14px; padding:1.4rem;
+      display:flex; flex-direction:column; gap:1rem;
+      transition:transform .2s, border-color .2s;
+    }
+    .course-card:hover { transform:translateY(-2px); border-color:#2d3f5c; }
+
+    .course-top { display:flex; justify-content:space-between; align-items:flex-start; }
+    .course-code-badge {
+      background:rgba(59,130,246,.12); color:#93c5fd;
+      font-size:.75rem; font-weight:600; font-family:'Syne',sans-serif;
+      padding:.3rem .7rem; border-radius:6px; border:1px solid rgba(59,130,246,.2);
+    }
+    .badge { display:inline-flex; align-items:center; padding:.25rem .65rem; border-radius:20px; font-size:.73rem; font-weight:500; }
+    .badge-active   { background:rgba(34,197,94,.1);  color:#86efac; }
+    .badge-inactive { background:rgba(100,116,139,.1);color:var(--muted); }
+    .badge-completed{ background:rgba(59,130,246,.1); color:#93c5fd; }
+    .badge-cancelled{ background:rgba(239,68,68,.1);  color:#fca5a5; }
+
+    .course-title { font-family:'Syne',sans-serif; font-size:1rem; font-weight:700; line-height:1.3; }
+    .course-dept  { font-size:.8rem; color:var(--muted); margin-top:.2rem; }
+
+    .course-meta { display:flex; flex-wrap:wrap; gap:.6rem; }
+    .meta-chip {
+      display:flex; align-items:center; gap:.35rem;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:6px; padding:.28rem .65rem; font-size:.75rem; color:var(--muted);
+    }
+
+    .capacity-bar-wrap { }
+    .capacity-label { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); margin-bottom:.35rem; }
+    .capacity-track { height:5px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .capacity-fill { height:100%; border-radius:99px; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .6s; }
+    .capacity-fill.full { background:linear-gradient(90deg,#f59e0b,#ef4444); }
+
+    .course-actions { display:flex; gap:.5rem; margin-top:auto; }
+
+    /* Enroll modal */
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); backdrop-filter:blur(4px); z-index:1000; display:none; align-items:center; justify-content:center; }
+    .modal-overlay.open { display:flex; animation:fadeIn .2s ease; }
+    @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+    .modal { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:2rem; width:100%; max-width:480px; animation:slideUp .25s ease; max-height:90vh; overflow-y:auto; }
+    @keyframes slideUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+    .modal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; }
+    .modal-title { font-family:'Syne',sans-serif; font-size:1.15rem; font-weight:700; }
+    .modal-close { width:32px; height:32px; border-radius:8px; border:1px solid var(--border); background:none; color:var(--muted); cursor:pointer; font-size:1rem; transition:all .15s; display:grid; place-items:center; }
+    .modal-close:hover { color:var(--text); }
+    .form-group { margin-bottom:1rem; }
+    label { display:block; font-size:.75rem; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin-bottom:.4rem; }
+    input, select { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:.7rem .9rem; color:var(--text); font-family:'DM Sans',sans-serif; font-size:.875rem; outline:none; transition:border-color .2s; }
+    input:focus, select:focus { border-color:var(--accent); }
+    input::placeholder { color:var(--muted); }
+    select option { background:var(--surface); }
+    textarea { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:.7rem .9rem; color:var(--text); font-family:'DM Sans',sans-serif; font-size:.875rem; outline:none; resize:vertical; min-height:80px; }
+    textarea:focus { border-color:var(--accent); }
+    .form-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+    .modal-footer { display:flex; gap:.75rem; justify-content:flex-end; margin-top:1.5rem; }
+
+    .tabs { display:flex; gap:.5rem; margin-bottom:1.5rem; }
+    .tab { padding:.5rem 1.1rem; border-radius:8px; font-size:.85rem; cursor:pointer; border:1px solid var(--border); color:var(--muted); transition:all .18s; background:none; font-family:'DM Sans',sans-serif; }
+    .tab.active { border-color:var(--accent); color:var(--accent); background:rgba(59,130,246,.08); }
+
+    .empty-state { text-align:center; padding:4rem 2rem; color:var(--muted); }
+    .empty-icon { font-size:2.5rem; margin-bottom:1rem; }
+
+    .enrollments-list { display:flex; flex-direction:column; gap:.6rem; max-height:300px; overflow-y:auto; }
+    .enrollment-row { display:flex; align-items:center; justify-content:space-between; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:.65rem 1rem; }
+    .enrollment-name { font-size:.875rem; font-weight:500; }
+    .enrollment-id { font-size:.75rem; color:var(--muted); }
+  </style>
+</head>
+<body id="app"></body>
+<script>
+requireAuth();
+const user = getUser();
+
+document.getElementById('app').innerHTML = SHARED_STYLES + buildNav('courses') + `
+<main class="main">
+  <div class="page-header">
+    <div>
+      <h1>Courses</h1>
+      <p>Browse courses and manage enrollments</p>
+    </div>
+    ${user?.role === 'ADMIN' || user?.role === 'INSTRUCTOR' ? '<button class="btn btn-primary" onclick="openAddModal()">+ Add Course</button>' : ''}
+  </div>
+
+  <div class="toolbar">
+    <div class="search-box">
+      <span style="color:var(--muted)">⌕</span>
+      <input type="text" id="searchInput" placeholder="Search courses…"/>
+    </div>
+    <div class="tabs" id="statusTabs">
+      <button class="tab active" data-status="">All</button>
+      <button class="tab" data-status="ACTIVE">Active</button>
+      <button class="tab" data-status="COMPLETED">Completed</button>
+    </div>
+  </div>
+
+  <div class="courses-grid" id="coursesGrid">
+    <div style="color:var(--muted);padding:2rem">Loading courses…</div>
+  </div>
+  <div id="paginationWrap" style="display:flex;justify-content:center;gap:.5rem;margin-top:1.5rem"></div>
+</main>
+
+<!-- Add Course Modal -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Add New Course</span>
+      <button class="modal-close" onclick="closeAddModal()">✕</button>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label>Course Code</label>
+        <input type="text" id="mCode" placeholder="CS-101"/>
+      </div>
+      <div class="form-group">
+        <label>Credit Hours</label>
+        <input type="number" id="mCredits" placeholder="3" min="1" max="6"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Course Title</label>
+      <input type="text" id="mTitle" placeholder="Introduction to Computer Science"/>
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <textarea id="mDesc" placeholder="Brief course description…"></textarea>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label>Department</label>
+        <select id="mDept">
+          <option value="">Select…</option>
+          <option>Computer Science</option>
+          <option>Engineering</option>
+          <option>Business</option>
+          <option>Medicine</option>
+          <option>Arts</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Semester</label>
+        <input type="text" id="mSemester" placeholder="Fall 2024"/>
+      </div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label>Instructor Name</label>
+        <input type="text" id="mInstructor" placeholder="Dr. Smith"/>
+      </div>
+      <div class="form-group">
+        <label>Max Capacity</label>
+        <input type="number" id="mCapacity" placeholder="30" min="1"/>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeAddModal()">Cancel</button>
+      <button class="btn btn-primary" id="saveCourseBtn" onclick="saveCourse()">Save Course</button>
+    </div>
+  </div>
+</div>
+
+<!-- Enroll Modal -->
+<div class="modal-overlay" id="enrollModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="enrollModalTitle">Enroll in Course</span>
+      <button class="modal-close" onclick="closeEnrollModal()">✕</button>
+    </div>
+    <div id="enrollTab" style="margin-bottom:1rem">
+      <div class="form-group">
+        <label>Student ID (numeric)</label>
+        <input type="number" id="eStudentId" placeholder="Student database ID"/>
+      </div>
+      <div class="form-group">
+        <label>Student Name</label>
+        <input type="text" id="eStudentName" placeholder="Full name"/>
+      </div>
+    </div>
+    <div id="enrolledListWrap" style="display:none">
+      <div class="enrollments-list" id="enrolledList"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="toggleListBtn" onclick="toggleEnrolledList()">View Enrolled</button>
+      <button class="btn btn-ghost" onclick="closeEnrollModal()">Cancel</button>
+      <button class="btn btn-primary" id="enrollBtn" onclick="doEnroll()">Enroll</button>
+    </div>
+  </div>
+</div>`;
+
+let currentPage = 0, searchTimer = null, activeCourseId = null;
+
+function statusBadge(s) {
+  const map = { ACTIVE:'active', INACTIVE:'inactive', COMPLETED:'completed', CANCELLED:'cancelled' };
+  return `<span class="badge badge-${map[s]||'inactive'}">${s}</span>`;
+}
+
+function capacityPct(cur, max) { return max > 0 ? Math.round((cur/max)*100) : 0; }
+
+function renderCard(c) {
+  const pct  = capacityPct(c.currentEnrollment, c.maxCapacity);
+  const full = pct >= 100;
+  return `
+  <div class="course-card">
+    <div class="course-top">
+      <span class="course-code-badge">${c.courseCode}</span>
+      ${statusBadge(c.status)}
+    </div>
+    <div>
+      <div class="course-title">${c.title}</div>
+      <div class="course-dept">${c.department}</div>
+    </div>
+    <div class="course-meta">
+      <span class="meta-chip">📚 ${c.creditHours} credits</span>
+      <span class="meta-chip">🗓 ${c.semester}</span>
+      ${c.instructorName ? `<span class="meta-chip">👤 ${c.instructorName}</span>` : ''}
+    </div>
+    <div class="capacity-bar-wrap">
+      <div class="capacity-label">
+        <span>Enrollment</span>
+        <span>${c.currentEnrollment}/${c.maxCapacity} ${full?'(Full)':''}</span>
+      </div>
+      <div class="capacity-track">
+        <div class="capacity-fill ${full?'full':''}" style="width:${pct}%"></div>
+      </div>
+    </div>
+    <div class="course-actions">
+      <button class="btn btn-ghost btn-sm" style="flex:1" onclick="openEnroll(${c.id},'${c.title}')">
+        ${full?'⏳ Waitlist':'Enroll'}
+      </button>
+      ${user?.role==='ADMIN'||user?.role==='INSTRUCTOR'
+        ? `<button class="btn btn-danger btn-sm" onclick="deleteCourse(${c.id})">Remove</button>`
+        : ''}
+    </div>
+  </div>`;
+}
+
+async function loadCourses(page=0) {
+  currentPage = page;
+  const query  = document.getElementById('searchInput').value.trim();
+  const status = document.querySelector('.tab.active')?.dataset.status || '';
+  const grid   = document.getElementById('coursesGrid');
+  grid.innerHTML = '<div style="color:var(--muted);padding:2rem">Loading…</div>';
+
+  try {
+    const url = query
+      ? `/api/courses/search?query=${encodeURIComponent(query)}&page=${page}&size=9`
+      : `/api/courses?page=${page}&size=9`;
+    const data = await apiFetch(url);
+    let courses = data.content || [];
+    if (status) courses = courses.filter(c => c.status === status);
+
+    if (!courses.length) {
+      grid.innerHTML = '<div class="empty-state"><div class="empty-icon">📚</div><div>No courses found.</div></div>';
+    } else {
+      grid.innerHTML = courses.map(renderCard).join('');
+      // Animate capacity bars
+      setTimeout(() => document.querySelectorAll('.capacity-fill').forEach(el => {
+        const w = el.style.width; el.style.width='0'; setTimeout(()=>el.style.width=w, 50);
+      }), 50);
+    }
+
+    renderPagination(data.totalPages||1, page);
+  } catch(e) {
+    grid.innerHTML = `<div style="color:#f87171;padding:2rem">Error: ${e.message}</div>`;
+  }
+}
+
+function renderPagination(total, cur) {
+  const el = document.getElementById('paginationWrap');
+  if (total <= 1) { el.innerHTML=''; return; }
+  let h = `<button class="btn btn-ghost btn-sm" ${cur===0?'disabled':''} onclick="loadCourses(${cur-1})">‹ Prev</button>`;
+  for (let i=0;i<Math.min(total,5);i++)
+    h += `<button class="btn ${i===cur?'btn-primary':'btn-ghost'} btn-sm" onclick="loadCourses(${i})">${i+1}</button>`;
+  h += `<button class="btn btn-ghost btn-sm" ${cur>=total-1?'disabled':''} onclick="loadCourses(${cur+1})">Next ›</button>`;
+  el.innerHTML = h;
+}
+
+// Add Course
+function openAddModal()  { document.getElementById('addModal').classList.add('open'); }
+function closeAddModal() { document.getElementById('addModal').classList.remove('open'); }
+
+async function saveCourse() {
+  const code         = document.getElementById('mCode').value.trim();
+  const title        = document.getElementById('mTitle').value.trim();
+  const description  = document.getElementById('mDesc').value.trim();
+  const creditHours  = parseInt(document.getElementById('mCredits').value)||3;
+  const department   = document.getElementById('mDept').value;
+  const semester     = document.getElementById('mSemester').value.trim();
+  const instructorName = document.getElementById('mInstructor').value.trim();
+  const maxCapacity  = parseInt(document.getElementById('mCapacity').value)||30;
+
+  if (!code || !title || !department || !semester)
+    return toast('Please fill required fields.', 'error');
+
+  const btn = document.getElementById('saveCourseBtn');
+  btn.disabled=true; btn.textContent='Saving…';
+  try {
+    await apiFetch('/api/courses', {
+      method:'POST',
+      body: JSON.stringify({ courseCode:code, title, description, creditHours, department, semester, instructorName, maxCapacity })
+    });
+    toast('Course created!');
+    closeAddModal();
+    loadCourses(currentPage);
+  } catch(e) { toast(e.message,'error'); }
+  finally { btn.disabled=false; btn.textContent='Save Course'; }
+}
+
+async function deleteCourse(id) {
+  if (!confirm('Remove this course?')) return;
+  try {
+    await apiFetch(`/api/courses/${id}`, { method:'DELETE' });
+    toast('Course removed.');
+    loadCourses(currentPage);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// Enroll
+let showingList = false;
+function openEnroll(courseId, title) {
+  activeCourseId = courseId;
+  document.getElementById('enrollModalTitle').textContent = `Enroll — ${title}`;
+  document.getElementById('enrollModal').classList.add('open');
+  showingList = false;
+  document.getElementById('enrollTab').style.display='';
+  document.getElementById('enrolledListWrap').style.display='none';
+  document.getElementById('enrollBtn').style.display='';
+  document.getElementById('toggleListBtn').textContent='View Enrolled';
+}
+function closeEnrollModal() { document.getElementById('enrollModal').classList.remove('open'); }
+
+async function toggleEnrolledList() {
+  showingList = !showingList;
+  document.getElementById('enrollTab').style.display = showingList ? 'none' : '';
+  document.getElementById('enrolledListWrap').style.display = showingList ? '' : 'none';
+  document.getElementById('enrollBtn').style.display = showingList ? 'none' : '';
+  document.getElementById('toggleListBtn').textContent = showingList ? 'Back to Enroll' : 'View Enrolled';
+  if (showingList) {
+    const listEl = document.getElementById('enrolledList');
+    listEl.innerHTML = '<div style="color:var(--muted);font-size:.875rem;padding:.5rem">Loading…</div>';
+    try {
+      const data = await apiFetch(`/api/courses/${activeCourseId}/enrollments`);
+      listEl.innerHTML = data.length
+        ? data.map(e=>`<div class="enrollment-row">
+            <div><div class="enrollment-name">${e.studentName}</div><div class="enrollment-id">ID: ${e.studentId}</div></div>
+            <span class="badge badge-${e.status==='ENROLLED'?'active':'inactive'}">${e.status}</span>
+          </div>`).join('')
+        : '<div style="color:var(--muted);font-size:.875rem;padding:.5rem">No enrollments yet.</div>';
+    } catch(e) { listEl.innerHTML=`<div style="color:#f87171">${e.message}</div>`; }
+  }
+}
+
+async function doEnroll() {
+  const studentId   = parseInt(document.getElementById('eStudentId').value);
+  const studentName = document.getElementById('eStudentName').value.trim();
+  if (!studentId || !studentName) return toast('Enter student ID and name.','error');
+  const btn = document.getElementById('enrollBtn');
+  btn.disabled=true; btn.textContent='Enrolling…';
+  try {
+    const res = await apiFetch(`/api/courses/${activeCourseId}/enroll`, {
+      method:'POST',
+      body: JSON.stringify({ studentId, studentName })
+    });
+    toast(`Student ${res.status === 'WAITLISTED' ? 'waitlisted' : 'enrolled'} successfully!`);
+    closeEnrollModal();
+    loadCourses(currentPage);
+  } catch(e) { toast(e.message,'error'); }
+  finally { btn.disabled=false; btn.textContent='Enroll'; }
+}
+
+// Tabs + search
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', ()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); loadCourses(0);
+}));
+setTimeout(() => {
+  document.getElementById('searchInput').addEventListener('input', ()=>{
+    clearTimeout(searchTimer); searchTimer=setTimeout(()=>loadCourses(0),400);
+  });
+},100);
+
+loadCourses();
+</script>
+</html>

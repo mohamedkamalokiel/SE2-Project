@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>UniSys — Courses</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="shared.js"></script>
+  <style>
+    .course-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1.25rem}
+    .course-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.25rem;transition:transform .2s,border-color .2s}
+    .course-card:hover{transform:translateY(-2px);border-color:#2d3f5c}
+    .course-code{font-size:.75rem;font-weight:700;font-family:'Syne',sans-serif;color:var(--accent);
+      background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);padding:.25rem .6rem;border-radius:5px;display:inline-block;margin-bottom:.75rem}
+    .course-title{font-family:'Syne',sans-serif;font-size:.95rem;font-weight:700;margin-bottom:.4rem}
+    .course-dept{font-size:.8rem;color:var(--muted);margin-bottom:.85rem}
+    .course-meta{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.85rem}
+    .meta-chip{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:.2rem .55rem;font-size:.73rem;color:var(--muted)}
+    .cap-bar{height:4px;background:var(--border);border-radius:99px;overflow:hidden;margin-bottom:.85rem}
+    .cap-fill{height:100%;background:linear-gradient(90deg,var(--accent),#06b6d4);border-radius:99px}
+    .cap-label{display:flex;justify-content:space-between;font-size:.73rem;color:var(--muted);margin-bottom:.25rem}
+
+    .id-badge{display:inline-flex;align-items:center;gap:.3rem;background:rgba(59,130,246,.12);
+      border:1px solid rgba(59,130,246,.25);border-radius:6px;padding:.18rem .55rem;
+      font-size:.72rem;font-weight:700;font-family:'Syne',sans-serif;color:#93c5fd;cursor:pointer;
+      transition:background .15s;user-select:all;margin-bottom:.4rem}
+    .id-badge:hover{background:rgba(59,130,246,.22)}
+    .id-badge .lbl{font-size:.64rem;color:var(--muted);font-weight:400;font-family:'DM Sans',sans-serif;margin-right:.15rem}
+    .id-hint{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:10px;
+      padding:.75rem 1.1rem;font-size:.82rem;color:#fcd34d;margin-bottom:1.25rem;line-height:1.6}
+  </style>
+</head>
+<body id="app">
+<script>
+requireAuth(); requireRole('ADMIN');
+document.getElementById('app').innerHTML = buildSidebar('admin-courses') + `
+<main class="main">
+  <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem">
+    <div><h1>Courses</h1><p>Create courses and assign instructors</p></div>
+    <button class="btn btn-primary" onclick="openModal()">+ Create Course</button>
+  </div>
+
+  <div class="id-hint">
+    💡 The <strong>DB ID</strong> shown on each course card is what you enter when submitting grades or marking attendance. Click any ID to copy it.
+  </div>
+  <div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:.6rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.6rem 1rem;flex:1;min-width:200px;max-width:360px">
+      <span style="color:var(--muted)">⌕</span>
+      <input type="text" id="searchInput" placeholder="Search courses…" style="background:none;border:none;outline:none;color:var(--text);font-size:.9rem;width:100%;margin:0"/>
+    </div>
+  </div>
+
+  <div class="course-grid" id="courseGrid"><div style="color:var(--muted);padding:2rem">Loading…</div></div>
+  <div id="pageBtns" style="display:flex;justify-content:center;gap:.5rem;margin-top:1.5rem"></div>
+</main>
+
+<!-- Create Course Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Create Course</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group"><label>Course Code *</label><input id="mCode" placeholder="CS-101" style="margin:0"/></div>
+      <div class="form-group"><label>Credit Hours *</label><input type="number" id="mCredits" placeholder="3" min="1" max="6" style="margin:0"/></div>
+    </div>
+    <div class="form-group" style="margin-top:.9rem"><label>Course Title *</label><input id="mTitle" placeholder="Introduction to Computer Science" style="margin:0"/></div>
+    <div class="form-group" style="margin-top:.9rem"><label>Description</label><textarea id="mDesc" placeholder="Brief description…" style="margin:0;resize:vertical;min-height:70px"></textarea></div>
+    <div class="form-grid-2" style="margin-top:.9rem">
+      <div class="form-group"><label>Department *</label>
+        <select id="mDept" style="margin:0"><option value="">Select…</option>
+          <option>Computer Science</option><option>Engineering</option>
+          <option>Business</option><option>Medicine</option><option>Arts</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Semester *</label><input id="mSemester" placeholder="Fall 2024" style="margin:0"/></div>
+    </div>
+    <div class="form-grid-2" style="margin-top:.9rem">
+      <div class="form-group"><label>Instructor Name</label><input id="mInstructor" placeholder="Dr. Smith" style="margin:0"/></div>
+      <div class="form-group"><label>Max Capacity *</label><input type="number" id="mCapacity" placeholder="30" style="margin:0"/></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveCourse()">Create Course</button>
+    </div>
+  </div>
+</div>
+
+<!-- Assign Instructor Modal -->
+<div class="modal-overlay" id="assignModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="assignTitle">Assign Instructor</span>
+      <button class="modal-close" onclick="closeAssign()">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Instructor Username <span style="color:#f59e0b;font-size:.7rem;font-weight:400;text-transform:none">(must match their login username exactly)</span></label>
+      <input id="aInstructorId" placeholder="e.g. dr.smith" style="margin:0"/>
+    </div>
+    <div class="form-group" style="margin-top:.9rem">
+      <label>Display Name <span style="color:var(--muted);font-size:.7rem;font-weight:400;text-transform:none">(shown on course card)</span></label>
+      <input id="aInstructorName" placeholder="e.g. Dr. John Smith" style="margin:0"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeAssign()">Cancel</button>
+      <button class="btn btn-primary" id="assignBtn" onclick="doAssign()">Assign</button>
+    </div>
+  </div>
+</div>`;
+
+let page=0, searchTimer=null, assignCourseId=null;
+
+function openModal()  { document.getElementById('modal').classList.add('open'); }
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function closeAssign(){ document.getElementById('assignModal').classList.remove('open'); }
+
+function openAssign(courseId, title) {
+  assignCourseId = courseId;
+  document.getElementById('assignTitle').textContent = `Assign Instructor — ${title}`;
+  document.getElementById('assignModal').classList.add('open');
+}
+
+async function load(p=0) {
+  page=p;
+  const q=document.getElementById('searchInput').value.trim();
+  const grid=document.getElementById('courseGrid');
+  grid.innerHTML='<div style="color:var(--muted);padding:2rem">Loading…</div>';
+  try {
+    const url=q?`/api/courses/search?query=${encodeURIComponent(q)}&page=${p}&size=9`:`/api/courses?page=${p}&size=9`;
+    const data=await apiFetch(url);
+    const courses=data.content||[];
+    if(!courses.length){grid.innerHTML='<div class="empty-state">No courses found.</div>';return;}
+    grid.innerHTML=courses.map(c=>{
+      const pct=c.maxCapacity>0?Math.round((c.currentEnrollment/c.maxCapacity)*100):0;
+      const full=pct>=100;
+      return`<div class="course-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem">
+          <span class="id-badge" title="Click to copy DB ID"
+            onclick="navigator.clipboard.writeText(String(${c.id})).then(()=>toast('Copied DB ID: ${c.id}'))">
+            <span class="lbl">DB ID</span>${c.id}
+          </span>
+          <span class="course-code">${c.courseCode}</span>
+        </div>
+        <div class="course-title">${c.title}</div>
+        <div class="course-dept">${c.department}</div>
+        <div class="course-meta">
+          <span class="meta-chip">📚 ${c.creditHours} cr</span>
+          <span class="meta-chip">🗓 ${c.semester}</span>
+          ${c.instructorName?`<span class="meta-chip">👤 ${c.instructorName}</span>`:'<span class="meta-chip" style="color:#f59e0b">⚠ No instructor</span>'}
+        </div>
+        <div class="cap-label"><span>Enrollment</span><span>${c.currentEnrollment}/${c.maxCapacity}</span></div>
+        <div class="cap-bar"><div class="cap-fill" style="width:${pct}%;${full?'background:#ef4444':''}"></div></div>
+        <div style="display:flex;gap:.5rem">
+          <button class="btn btn-ghost btn-sm" style="flex:1" onclick="openAssign(${c.id},'${c.title.replace(/'/g,"\\'")}')">Assign Instructor</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteCourse(${c.id})">Remove</button>
+        </div>
+      </div>`;
+    }).join('');
+    renderPages(data.totalPages||1,p);
+  } catch(e){grid.innerHTML=`<div style="color:#f87171;padding:2rem">Error: ${e.message}</div>`;}
+}
+
+function renderPages(total,cur){
+  const el=document.getElementById('pageBtns');
+  if(total<=1){el.innerHTML='';return;}
+  let h=`<button class="btn btn-ghost btn-sm" ${cur===0?'disabled':''} onclick="load(${cur-1})">‹</button>`;
+  for(let i=0;i<Math.min(total,5);i++)h+=`<button class="btn btn-sm ${i===cur?'btn-primary':'btn-ghost'}" onclick="load(${i})">${i+1}</button>`;
+  h+=`<button class="btn btn-ghost btn-sm" ${cur>=total-1?'disabled':''} onclick="load(${cur+1})">›</button>`;
+  el.innerHTML=h;
+}
+
+async function saveCourse(){
+  const courseCode=document.getElementById('mCode').value.trim();
+  const title=document.getElementById('mTitle').value.trim();
+  const description=document.getElementById('mDesc').value.trim();
+  const creditHours=parseInt(document.getElementById('mCredits').value)||3;
+  const department=document.getElementById('mDept').value;
+  const semester=document.getElementById('mSemester').value.trim();
+  const instructorName=document.getElementById('mInstructor').value.trim();
+  const maxCapacity=parseInt(document.getElementById('mCapacity').value)||30;
+  if(!courseCode||!title||!department||!semester) return toast('Fill required fields.','error');
+  const btn=document.getElementById('saveBtn');
+  btn.disabled=true;btn.textContent='Creating…';
+  try {
+    await apiFetch('/api/courses',{method:'POST',body:JSON.stringify({courseCode,title,description,creditHours,department,semester,instructorName,maxCapacity})});
+    toast('Course created!');closeModal();load(page);
+  } catch(e){toast(e.message,'error');}
+  finally{btn.disabled=false;btn.textContent='Create Course';}
+}
+
+async function doAssign(){
+  const instructorId=document.getElementById('aInstructorId').value.trim();
+  const instructorName=document.getElementById('aInstructorName').value.trim() || instructorId;
+  if(!instructorId) return toast('Enter the instructor username.','error');
+  const btn=document.getElementById('assignBtn');
+  btn.disabled=true;btn.textContent='Assigning…';
+  try {
+    await apiFetch(`/api/courses/${assignCourseId}`,{method:'PUT',body:JSON.stringify({instructorName,instructorId})});
+    toast('Instructor assigned!');closeAssign();load(page);
+  } catch(e){toast(e.message,'error');}
+  finally{btn.disabled=false;btn.textContent='Assign';}
+}
+
+async function deleteCourse(id){
+  if(!confirm('Remove this course?')) return;
+  try{await apiFetch(`/api/courses/${id}`,{method:'PUT',body:JSON.stringify({status:'CANCELLED'})});toast('Course cancelled.');load(page);}
+  catch(e){toast(e.message,'error');}
+}
+
+setTimeout(()=>{
+  document.getElementById('searchInput').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(0),400)});
+},50);
+load();
+</script>
+</body>
+</html>
